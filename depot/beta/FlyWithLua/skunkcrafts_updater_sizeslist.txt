@@ -6,7 +6,7 @@ Custom_Fonts/Roboto-Light.ttf|159200
 Custom_Fonts/Roboto-Medium.ttf|159296
 Custom_Fonts/Roboto-Regular.ttf|159108
 Custom_Fonts/RobotoMono-Regular.ttf|125748
-Documentation/ChangeLog.txt|9453
+Documentation/ChangeLog.txt|10554
 Documentation/Creating a digital instrument.pdf|1732597
 Documentation/Ein_Arcaze_USB_ansteuern.epub|615646
 Documentation/Ein_Arcaze_USB_ansteuern.md|35105
@@ -62,9 +62,9 @@ Documentation/images/light/fig_timed_tooltips.png|127249
 Documentation/images/light/fig_toggle_switches.png|88116
 Documentation/images/light/fig_typography_styled_text.png|176704
 Documentation/images/light/fig_vector_icons.png|100659
-Internals/EnterLineOfCode.lua|593
+Internals/EnterLineOfCode.lua|716
 Internals/FlyWithLua.exit|1778
-Internals/FlyWithLua.ini|14720
+Internals/FlyWithLua.ini|14854
 Internals/SaveInitialAssignments.ini|8164
 Internals/XSquawkBox.lua|3521
 Internals/arcaze.lua|4425
@@ -238,11 +238,11 @@ Scripts/CockpitNotes/readme.txt|1158
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|292
 Scripts/ImGui_LuiGee_Demo.lua|98283
 fwl_prefs.ini|2933
-lin_x64/FlyWithLua.xpl|4830560
-mac_x64/FlyWithLua.xpl|8510080
+lin_x64/FlyWithLua.xpl|4839432
+mac_x64/FlyWithLua.xpl|8510832
 user.exit|71
 user.ini|108
-win_x64/FlyWithLua.xpl|8233980
+win_x64/FlyWithLua.xpl|8240637
 win_x64/OpenAL32.dll|1795072
 win_x64/glut64.dll|272896
 win_x64/libglut-0__.dll|272896
