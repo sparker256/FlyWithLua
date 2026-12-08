@@ -6,7 +6,7 @@ Custom_Fonts/Roboto-Light.ttf|159200
 Custom_Fonts/Roboto-Medium.ttf|159296
 Custom_Fonts/Roboto-Regular.ttf|159108
 Custom_Fonts/RobotoMono-Regular.ttf|125748
-Documentation/ChangeLog.txt|12299
+Documentation/ChangeLog.txt|14844
 Documentation/Creating a digital instrument.pdf|1732597
 Documentation/Ein_Arcaze_USB_ansteuern.epub|615646
 Documentation/Ein_Arcaze_USB_ansteuern.md|35105
@@ -16,8 +16,8 @@ Documentation/First_Steps_Programming_FlyWithLua.pdf|252184
 Documentation/FlyWithLua_Checklists_Manual_EN.pdf|222860
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.md|12218
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.pdf|14814
-Documentation/FlyWithLua_LuiGee_UX_Guide.md|84657
-Documentation/FlyWithLua_LuiGee_UX_Guide.pdf|2705701
+Documentation/FlyWithLua_LuiGee_UX_Guide.md|98173
+Documentation/FlyWithLua_LuiGee_UX_Guide.pdf|2719212
 Documentation/FlyWithLua_Manual_en.epub|232788
 Documentation/FlyWithLua_Manual_en.pdf|824866
 Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|12289
@@ -227,22 +227,22 @@ Scripts (disabled)/test_luasocket.lua|1132
 Scripts (disabled)/transponder_helper.lua|1933
 Scripts (disabled)/visual_trim_system.lua|6109
 Scripts (disabled)/zzzz_SetMyButtonsAndAxis (will kill your assignments).lua|11041
-Scripts/CockpitNotes/CockpitNotes.lua|86228
-Scripts/CockpitNotes/changelog.txt|4185
+Scripts/CockpitNotes/CockpitNotes.lua|96318
+Scripts/CockpitNotes/changelog.txt|5801
 Scripts/CockpitNotes/notes/cockpit_notes.md|3036
 Scripts/CockpitNotes/notes/diversion_briefing.md|2989
 Scripts/CockpitNotes/notes/fuel_and_weight.md|2760
 Scripts/CockpitNotes/notes/ifr_navlog.md|2748
 Scripts/CockpitNotes/notes/metar_taf_scratchpad.md|2791
-Scripts/CockpitNotes/readme.txt|1158
+Scripts/CockpitNotes/readme.txt|1435
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|292
-Scripts/ImGui_LuiGee_Demo.lua|99738
+Scripts/ImGui_LuiGee_Demo.lua|84047
 fwl_prefs.ini|2933
-lin_x64/FlyWithLua.xpl|4917560
-mac_x64/FlyWithLua.xpl|8662672
+lin_x64/FlyWithLua.xpl|5285888
+mac_x64/FlyWithLua.xpl|9193504
 user.exit|71
 user.ini|108
-win_x64/FlyWithLua.xpl|8336249
+win_x64/FlyWithLua.xpl|8688317
 win_x64/OpenAL32.dll|1795072
 win_x64/glut64.dll|272896
 win_x64/libglut-0__.dll|272896

@@ -6,7 +6,7 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|2619474930
+Documentation/ChangeLog.txt|331993196
 Documentation/Creating a digital instrument.pdf|2701688954
 Documentation/Ein_Arcaze_USB_ansteuern.epub|854573180
 Documentation/Ein_Arcaze_USB_ansteuern.md|1772623326
@@ -16,8 +16,8 @@ Documentation/First_Steps_Programming_FlyWithLua.pdf|1905268289
 Documentation/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.md|3523018144
 Documentation/FlyWithLua_Dear_ImGui_Font_Guide.pdf|4225454294
-Documentation/FlyWithLua_LuiGee_UX_Guide.md|3095003067
-Documentation/FlyWithLua_LuiGee_UX_Guide.pdf|2376438942
+Documentation/FlyWithLua_LuiGee_UX_Guide.md|4037019406
+Documentation/FlyWithLua_LuiGee_UX_Guide.pdf|1554865427
 Documentation/FlyWithLua_Manual_en.epub|2214912086
 Documentation/FlyWithLua_Manual_en.pdf|353288994
 Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|1531315137
@@ -236,13 +236,13 @@ Scripts/CockpitNotes/notes/ifr_navlog.md|-1
 Scripts/CockpitNotes/notes/metar_taf_scratchpad.md|-1
 Scripts/CockpitNotes/readme.txt|-1
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|-1
-Scripts/ImGui_LuiGee_Demo.lua|1419591911
+Scripts/ImGui_LuiGee_Demo.lua|114953373
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|1939091145
-mac_x64/FlyWithLua.xpl|2589299456
+lin_x64/FlyWithLua.xpl|624615353
+mac_x64/FlyWithLua.xpl|207575552
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|1960623883
+win_x64/FlyWithLua.xpl|903100564
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516
