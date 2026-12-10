@@ -6,7 +6,7 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|331993196
+Documentation/ChangeLog.txt|4167482697
 Documentation/Creating a digital instrument.pdf|2701688954
 Documentation/Ein_Arcaze_USB_ansteuern.epub|854573180
 Documentation/Ein_Arcaze_USB_ansteuern.md|1772623326
@@ -238,11 +238,11 @@ Scripts/CockpitNotes/readme.txt|-1
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|-1
 Scripts/ImGui_LuiGee_Demo.lua|114953373
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|624615353
-mac_x64/FlyWithLua.xpl|207575552
+lin_x64/FlyWithLua.xpl|3311403232
+mac_x64/FlyWithLua.xpl|3140799713
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|903100564
+win_x64/FlyWithLua.xpl|818651130
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516
