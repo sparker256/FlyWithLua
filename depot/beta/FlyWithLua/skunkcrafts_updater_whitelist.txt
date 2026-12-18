@@ -6,7 +6,7 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|3730053896
+Documentation/ChangeLog.txt|1890591447
 Documentation/Examples/Creating a digital instrument.pdf|2701688954
 Documentation/Examples/First_Steps_Programming_FlyWithLua.pdf|1905268289
 Documentation/Examples/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
@@ -243,13 +243,13 @@ Scripts/CockpitNotes/notes/ifr_navlog.md|-1
 Scripts/CockpitNotes/notes/metar_taf_scratchpad.md|-1
 Scripts/CockpitNotes/readme.txt|-1
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|-1
-Scripts/ImGui_LuiGee_Demo.lua|3661669095
+Scripts/ImGui_LuiGee_Demo.lua|398116479
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|625640668
-mac_x64/FlyWithLua.xpl|1166537277
+lin_x64/FlyWithLua.xpl|3427310782
+mac_x64/FlyWithLua.xpl|2411334305
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|3699365697
+win_x64/FlyWithLua.xpl|3491737275
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516
