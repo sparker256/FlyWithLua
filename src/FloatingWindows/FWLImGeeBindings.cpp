@@ -519,6 +519,13 @@ static inline bool HasActiveImGuiDrawWindow() {
     return (g != nullptr && g->WithinFrameScope && g->CurrentWindow != nullptr);
 }
 
+#define FWL_REQUIRE_IMGUI_CONTEXT(L, fn_name) \
+    do { \
+        if (ImGui::GetCurrentContext() == nullptr) { \
+            return luaL_error((L), "%s() called with no active ImGui context", (fn_name)); \
+        } \
+    } while (0)
+
 #define FWL_REQUIRE_IMGUI_WINDOW(L, fn_name) \
     do { \
         if (!HasActiveImGuiDrawWindow()) { \
@@ -3691,50 +3698,43 @@ static int LuaImageNamed(lua_State* L) {
 // ----------------------------------------------------------------------------
 
 static int LuaStyleColorsCharcoal(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsCharcoal");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsCharcoal");
     ImGui::StyleColorsCharcoal();
     return 0;
 }
 
 static int LuaStyleColorsRusty(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsRusty");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsRusty");
     ImGui::StyleColorsRusty();
     return 0;
 }
 
 static int LuaStyleColorsPaperLight(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsPaperLight");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsPaperLight");
     ImGui::StyleColorsPaperLight();
     return 0;
 }
 
 static int LuaApplyDefaultTheme(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.ApplyDefaultTheme");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.ApplyDefaultTheme");
     ImGui::ApplyDefaultTheme();
     return 0;
 }
 
 static int LuaStyleColorsDark(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsDark");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsDark");
     ImGui::StyleColorsDark();
     return 0;
 }
 
 static int LuaStyleColorsLight(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsLight");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsLight");
     ImGui::StyleColorsLight();
     return 0;
 }
 
 static int LuaStyleColorsClassic(lua_State* L) {
-    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.StyleColorsClassic");
-    (void)L;
+    FWL_REQUIRE_IMGUI_CONTEXT(L, "imgui.StyleColorsClassic");
     ImGui::StyleColorsClassic();
     return 0;
 }
