@@ -327,52 +327,52 @@ IMGUI_FUNCTION(PopFont)
 CALL_FUNCTION_NO_RET(PopFont)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleColor(ImGuiCol idx, ImU32 col);                        // modify a style color. always use this if you modify the style after NewFrame().
-IMGUI_FUNCTION(PushStyleColor)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleColor)
 INT_ARG(idx)
 UINT_ARG(col)
 CHECK_IMGUI_COL_ARG(idx)
 CALL_FUNCTION_NO_RET(PushStyleColor, idx, col)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleColor(ImGuiCol idx, const ImVec4& col);
-IMGUI_FUNCTION(PushStyleColor_2)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleColor_2)
 INT_ARG(idx)
 IM_VEC_4_ARG(col)
 CHECK_IMGUI_COL_ARG(idx)
 CALL_FUNCTION_NO_RET(PushStyleColor, idx, col)
 END_IMGUI_FUNC
 //    IMGUI_API void          PopStyleColor(int count = 1);
-IMGUI_FUNCTION(PopStyleColor)
+IMGUI_FUNCTION_CTX_ONLY(PopStyleColor)
 OPTIONAL_INT_ARG(count, 1)
 CALL_FUNCTION_NO_RET(PopStyleColor, count)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleVar(ImGuiStyleVar idx, float val);                     // modify a style float variable. always use this if you modify the style after NewFrame()!
-IMGUI_FUNCTION(PushStyleVar)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleVar)
 INT_ARG(idx)
 NUMBER_ARG(val)
 CALL_FUNCTION_NO_RET(PushStyleVar, idx, val)
 ADD_END_STACK(3)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleVar(ImGuiStyleVar idx, const ImVec2& val);             // modify a style ImVec2 variable. "
-IMGUI_FUNCTION(PushStyleVar_2)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleVar_2)
 INT_ARG(idx)
 IM_VEC_2_ARG(val)
 CALL_FUNCTION_NO_RET(PushStyleVar, idx, val)
 ADD_END_STACK(3)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleVarX(ImGuiStyleVar idx, float val_x);                  // modify X component of a style ImVec2 variable. "
-IMGUI_FUNCTION(PushStyleVarX)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleVarX)
 INT_ARG(idx)
 NUMBER_ARG(val_x)
 CALL_FUNCTION_NO_RET(PushStyleVarX, idx, val_x)
 END_IMGUI_FUNC
 //    IMGUI_API void          PushStyleVarY(ImGuiStyleVar idx, float val_y);                  // modify Y component of a style ImVec2 variable. "
-IMGUI_FUNCTION(PushStyleVarY)
+IMGUI_FUNCTION_CTX_ONLY(PushStyleVarY)
 INT_ARG(idx)
 NUMBER_ARG(val_y)
 CALL_FUNCTION_NO_RET(PushStyleVarY, idx, val_y)
 END_IMGUI_FUNC
 //    IMGUI_API void          PopStyleVar(int count = 1);
-IMGUI_FUNCTION(PopStyleVar)
+IMGUI_FUNCTION_CTX_ONLY(PopStyleVar)
 OPTIONAL_INT_ARG(count, 1)
 CALL_FUNCTION_NO_RET(PopStyleVar, count)
 POP_END_STACK(3)
@@ -429,20 +429,20 @@ PUSH_NUMBER(ret.x)
 PUSH_NUMBER(ret.y)
 END_IMGUI_FUNC
 //    IMGUI_API ImU32         GetColorU32(ImGuiCol idx, float alpha_mul = 1.0f);              // retrieve given style color with style alpha applied and optional extra alpha multiplier, packed as a 32-bit value suitable for ImDrawList
-IMGUI_FUNCTION(GetColorU32)
+IMGUI_FUNCTION_CTX_ONLY(GetColorU32)
 INT_ARG(idx)
 OPTIONAL_NUMBER_ARG(alpha_mul, 1.0f)
 CALL_FUNCTION(GetColorU32, unsigned int, idx, alpha_mul)
 PUSH_NUMBER(ret)
 END_IMGUI_FUNC
 //    IMGUI_API ImU32         GetColorU32(const ImVec4& col);                                 // retrieve given color with style alpha applied, packed as a 32-bit value suitable for ImDrawList
-IMGUI_FUNCTION(GetColorU32_1)
+IMGUI_FUNCTION_CTX_ONLY(GetColorU32_1)
 IM_VEC_4_ARG(col)
 CALL_FUNCTION(GetColorU32, unsigned int, col)
 PUSH_NUMBER(ret)
 END_IMGUI_FUNC
 //    IMGUI_API ImU32         GetColorU32(ImU32 col, float alpha_mul = 1.0f);                 // retrieve given color with style alpha applied, packed as a 32-bit value suitable for ImDrawList
-IMGUI_FUNCTION(GetColorU32_2)
+IMGUI_FUNCTION_CTX_ONLY(GetColorU32_2)
 UINT_ARG(col)
 OPTIONAL_NUMBER_ARG(alpha_mul, 1.0f)
 CALL_FUNCTION(GetColorU32, unsigned int, col, alpha_mul)
@@ -1070,7 +1070,7 @@ CALL_FUNCTION(ColorButton, bool, desc_id, col, flags, size)
 PUSH_BOOL(ret)
 END_IMGUI_FUNC
 //    IMGUI_API void          SetColorEditOptions(ImGuiColorEditFlags flags);                     // initialize current options (generally on application startup) if you want to select a default format, picker type, etc. User will be able to change many settings, unless you pass the _NoOptions flag to your calls.
-IMGUI_FUNCTION(SetColorEditOptions)
+IMGUI_FUNCTION_CTX_ONLY(SetColorEditOptions)
 INT_ARG(flags)
 CALL_FUNCTION_NO_RET(SetColorEditOptions, flags)
 END_IMGUI_FUNC
@@ -1829,7 +1829,7 @@ END_IMGUI_FUNC
 //    IMGUI_API ImDrawListSharedData* GetDrawListSharedData();                                    // you may use this when creating your own ImDrawList instances.
 // Unsupported return type ImDrawListSharedData*
 //    IMGUI_API const char*   GetStyleColorName(ImGuiCol idx);                                    // get a string corresponding to the enum value (for display, saving, etc.).
-IMGUI_FUNCTION(GetStyleColorName)
+IMGUI_FUNCTION_NO_CTX(GetStyleColorName)
 INT_ARG(idx)
 CALL_FUNCTION(GetStyleColorName, const char*, idx)
 PUSH_STRING(ret)
@@ -1901,7 +1901,7 @@ CALL_FUNCTION(GetKeyPressedAmount, int, key, repeat_delay, rate)
 PUSH_NUMBER(ret)
 END_IMGUI_FUNC
 //    IMGUI_API const char*   GetKeyName(ImGuiKey key);                                           // [DEBUG] returns English name of the key. Those names are provided for debugging purpose and are not meant to be saved persistently nor compared.
-IMGUI_FUNCTION(GetKeyName)
+IMGUI_FUNCTION_NO_CTX(GetKeyName)
 ENUM_ARG(key, ImGuiKey)
 CALL_FUNCTION(GetKeyName, const char*, key)
 PUSH_STRING(ret)
@@ -2031,14 +2031,14 @@ LABEL_ARG(text)
 CALL_FUNCTION_NO_RET(SetClipboardText, text)
 END_IMGUI_FUNC
 //    IMGUI_API void          LoadIniSettingsFromDisk(const char* ini_filename);                  // call after CreateContext() and before the first call to NewFrame(). NewFrame() automatically calls LoadIniSettingsFromDisk(io.IniFilename).
-IMGUI_FUNCTION(LoadIniSettingsFromDisk)
+IMGUI_FUNCTION_CTX_ONLY(LoadIniSettingsFromDisk)
 LABEL_ARG(ini_filename)
 CALL_FUNCTION_NO_RET(LoadIniSettingsFromDisk, ini_filename)
 END_IMGUI_FUNC
 //    IMGUI_API void          LoadIniSettingsFromMemory(const char* ini_data, size_t ini_size=0); // call after CreateContext() and before the first call to NewFrame() to provide .ini data from your own data source.
 // Unsupported arg type  size_t ini_size=0
 //    IMGUI_API void          SaveIniSettingsToDisk(const char* ini_filename);                    // this is automatically called (if io.IniFilename is not empty) a few seconds after any modification that should be reflected in the .ini file (and also by DestroyContext).
-IMGUI_FUNCTION(SaveIniSettingsToDisk)
+IMGUI_FUNCTION_CTX_ONLY(SaveIniSettingsToDisk)
 LABEL_ARG(ini_filename)
 CALL_FUNCTION_NO_RET(SaveIniSettingsToDisk, ini_filename)
 END_IMGUI_FUNC

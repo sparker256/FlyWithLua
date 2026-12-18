@@ -224,17 +224,22 @@ namespace {
 
 // ImgWindow's constructor activates the newly created ImGuiContext without restoring the
 // caller's context. Whenever a window is constructed while another ImGui window is mid-frame
-// (e.g. from a Lua imgui builder callback, where prev != nullptr), leaving GImGui pointed at
-// the unstarted context causes the next ImGui call to dereference CurrentWindow == nullptr.
-// When prev == nullptr (top-level Lua or do_often()), leave the newly created context active
-// to match ImGui::CreateContext() and legacy FlyWithLua v2.8.12 behavior so scripts such as
-// LandingRate-1.84VR.lua / LandingRate_v2.00.lua can call imgui.PushStyleColor(Col.WindowBg, ...)
-// immediately after float_wnd_create().
+// (e.g. from a Lua imgui builder callback, where prev != nullptr && prev->WithinFrameScope),
+// leaving GImGui pointed at the unstarted context causes the next ImGui call to dereference
+// CurrentWindow == nullptr.
+// When NOT mid-frame (top-level Lua, do_often(), or flight-loop callbacks), leave the newly
+// created context active to match ImGui::CreateContext() and legacy FlyWithLua v2.8.12 behavior
+// so scripts such as LandingRate-1.84VR.lua / LandingRate_v2.00.lua can call
+// imgui.PushStyleColor(Col.WindowBg, ...) immediately after float_wnd_create() and target
+// the newly created window even when another idle context (e.g. Dev Console / overlay) exists.
 struct ScopedRestoreImGuiContext {
     ImGuiContext* prev;
-    ScopedRestoreImGuiContext() : prev(ImGui::GetCurrentContext()) {}
+    bool prevWithinFrame;
+    ScopedRestoreImGuiContext()
+        : prev(ImGui::GetCurrentContext()),
+          prevWithinFrame(prev != nullptr && prev->WithinFrameScope) {}
     ~ScopedRestoreImGuiContext() {
-        if (prev != nullptr && ImGui::GetCurrentContext() != prev) {
+        if (prevWithinFrame && prev != nullptr && ImGui::GetCurrentContext() != prev) {
             ImGui::SetCurrentContext(prev);
         }
     }

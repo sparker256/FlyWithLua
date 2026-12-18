@@ -91,21 +91,50 @@ For complete tutorials, API references, and architectural guides, see:
 Created by **Steven L. Goldberg** (<handle>@slgoldberg</handle>) and the Rogers, with appreciation to **William R. Good** (<handle>@sparker256</handle>) for FlyWithLua and **Omar Cornut** (<handle>@ocornut</handle>) for Dear ImGui.
 ]]
 
+local function ensure_luigee_demo_wnd()
+    if not luigee_demo_wnd then
+        luigee_demo_wnd = create_luigee_window({
+            id               = "luigee_modern_ui_demo",
+            title            = "LuiGee Modern UI Demo",
+            chrome           = "panel",
+            width            = baseline_w,
+            height           = baseline_h,
+            min_width        = min_header_w,
+            min_height       = min_header_h,
+            placement        = "center",
+            resizable        = true,
+            visible          = true,
+            destroy_on_close = true,
+            on_build         = luigee_demo_on_build,
+            on_footer        = luigee_demo_on_footer,
+            on_close         = function()
+                luigee_demo_wnd = nil
+            end,
+        })
+    end
+    return luigee_demo_wnd
+end
+
 function show_luigee_demo()
-    if luigee_demo_wnd then
-        luigee_demo_wnd:show()
+    local w = ensure_luigee_demo_wnd()
+    if w then
+        w:show()
     end
 end
 
 function hide_luigee_demo()
     if luigee_demo_wnd then
-        luigee_demo_wnd:hide()
+        local w = luigee_demo_wnd
+        luigee_demo_wnd = nil
+        w:destroy()
     end
 end
 
 function toggle_luigee_demo()
-    if luigee_demo_wnd then
-        luigee_demo_wnd:toggle()
+    if not luigee_demo_wnd or not luigee_demo_wnd:is_visible() then
+        show_luigee_demo()
+    else
+        hide_luigee_demo()
     end
 end
 
@@ -1600,21 +1629,12 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
     end
 end
 
--- Create the managed LuiGee "panel" window (starts hidden; toggled via command/macro)
-luigee_demo_wnd = create_luigee_window({
-    id           = "luigee_modern_ui_demo",
-    title        = "LuiGee Modern UI Demo",
-    chrome       = "panel",
-    width        = baseline_w,
-    height       = baseline_h,
-    min_width    = min_header_w,
-    min_height   = min_header_h,
-    placement    = "center",
-    resizable    = true,
-    visible      = false,
-    command      = "FlyWithLua/LuiGee/toggle",
-    command_desc = "Toggle FlyWithLua LuiGee Modern UI Demo window",
-    macro        = "ImGui LuiGee Demo (Modern UI)",
-    on_build     = luigee_demo_on_build,
-    on_footer    = luigee_demo_on_footer,
-})
+-- Register command & macro lazily (zero XPLM window created until the user opens the demo)
+create_command(
+    "FlyWithLua/LuiGee/toggle",
+    "Toggle FlyWithLua LuiGee Modern UI Demo window",
+    "toggle_luigee_demo()",
+    "",
+    ""
+)
+add_macro("ImGui LuiGee Demo (Modern UI)", "command_once('FlyWithLua/LuiGee/toggle')")

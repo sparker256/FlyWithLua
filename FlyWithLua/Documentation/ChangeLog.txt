@@ -1,3 +1,8 @@
+2.9.0.1
+- Worked around an X-Plane 12 XPLM plugin-ownership assertion crash (XPLMPrivate.h:667: "XPLMWindowCallbackRecord is being deleted by a different plugin" / "h->is_dead() == (d != NULL)" inside XPLMDisplayMouseClickHook) triggered whenever another plugin (such as Felis 747 / SASL EFB save/load) initiates a situation or airport load from inside a mouse-click callback while FlyWithLua has any floating/overlay window open. Post-boot XPLM_MSG_AIRPORT_LOADED script reloads are now deferred by 1 flight-loop tick so FlyWithLua never destroys XPLM windows synchronously inside another plugin's click callback.
+- Restored compatibility with legacy ImGui scripts (such as LandingRate_v2.00.lua in VR) that call imgui.PushStyleColor(), imgui.PushStyleVar(), or theme/style helpers immediately after float_wnd_create() outside an on_build callback, while keeping all draw-time widget calls (imgui.Button(), sliders, knobs, etc.) safely guarded against Developer Console REPL crashes.
+- Updated Scripts/ImGui_LuiGee_Demo.lua to create its demo window lazily on first open (with destroy_on_close = true) instead of allocating a hidden XPLM window at startup.
+
 v2.9.0 Single-Binary XP11/XP12 (DynaXPLM), Modern XPLM 4xx APIs, Modernized Bubbles & Developer Console Suite:
   - Single-Binary X-Plane 11 + X-Plane 12 Support via DynaXPLM (XPLM 301 - 440+):
     * Dynamically resolves all XPLM 400 - 440+ APIs at runtime via XPLMFindSymbol() with version-matched structSize handling, so one universal FlyWithLua binary runs cleanly on both X-Plane 11 (XPLM 301) and X-Plane 12.0 - 12.4.4+ (XPLM 400 - 440+) across macOS, Linux, and Windows.

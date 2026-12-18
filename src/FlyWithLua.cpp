@@ -2,7 +2,7 @@
 //  FlyWithLua Plugin for X-Plane 12
 // ----------------------------------
 
-#define PLUGIN_VERSION_NO "2.9.0"
+#define PLUGIN_VERSION_NO "2.9.0.1"
 #define PLUGIN_VERSION_BUILD __DATE__ " " __TIME__
 #define PLUGIN_VERSION PLUGIN_VERSION_NO " build " PLUGIN_VERSION_BUILD
 
@@ -198,6 +198,7 @@
  *  v2.8.25 [Added]   Managed create_luigee_window() API ("panel" & compact "widget" chrome, Zoom/Theme/Glass/Opacity, prefs .ini, auto command/macro), full X-Plane 12 VR usability & wand tuning (ImgWindow v2.6.0 + ImGee v1.6.0, Panel Graphics XPLMTextureResource CTD fix, 0.06s x 2% gliding, 0.40s discrete picker ratchet, VR 3D mouse detection), Bar-Title chrome for Dev Console & Macros Browser, switch-macro state auto-sync, format-string safety across Lua ImGui bindings, LuiGee Sound Settings example, updated LuiGee UX Guide, and bundled CockpitNotes v1.2.0 (Stable)
  *  v2.8.25.1 [fixed] Sync ImgWindow v2.6.2 (fix VR -> 2D window center-snap / off-screen positioning by restoring saved 2D geometry or centering & clamping VR-born windows in xplm_WindowPositionFree), and preserve SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY inside subfolder dofile() sub-scripts and callbacks
  *  v2.9.0 [Added]    Single-binary X-Plane 11 + X-Plane 12 support powered by DynaXPLM (XPLM 301-440+): hardened XPLMDataAccess wrappers (null/type/write guards, dynamic arrays >100, optional 1-based mode, XPLMGet/SetDatab, XPLM 400 DataRef introspection), reload-safe XPLMMenus, XPLMPlugin queries, XPLMWeather (XPLM 400/420/440), XPLMNavigation 13-API multi-device FMS flight plans (XPLM 410), XPLMGetModifierKeys / get_modifier_keys (XPLM 440), and XPLMGetProLicenseStatus; upgraded to ImgWindow v2.7.0 + ImGee v1.7.0 (Layer-3 ImgWindowChrome + ImgOverlayWindow, Panel-Graphics-safe bubble()/big_bubble()/huge_bubble() with optional { styled, accent } & dynamic top menu-bar clearance, FileDialog confirm_label + '/' Go-to-Path); Developer Console live autocomplete, styled console_print(), Run File picker, and unified single-load run_script() API (with idempotent add_macro/create_command); retired dead XSquawkBox C++ IPC with safe non-halting Lua shims; FMOD safety fixes; ImGui root-ID PushID crash guard; cleaned Scripts (disabled)/ with Legacy_OpenGL/ archive; overhauled Reference Manual Chapter 4 + refreshed companion PDFs (thanks to BK (@RandomUser) for Linux & XPLM 4xx testing/feedback)
+ *  v2.9.0.1 [fixed]  Defer post-boot XPLM_MSG_AIRPORT_LOADED script reloads by 1 flight-loop tick to completely avoid X-Plane 12's XPLM plugin-ownership assertion (XPLMPrivate.h:667 / XPLMKillResource inside XPLMDisplayMouseClickHook) when another plugin (e.g. Felis 747 / SASL EFB save-load) triggers a situation/airport reload from a click callback; restore legacy PushStyleColor/PushStyleVar/theme setup compatibility immediately after float_wnd_create() (fixes LandingRate_v2.00.lua in VR) while keeping draw-time widgets crash-guarded; lazy-create ImGui_LuiGee_Demo.lua window on first open (with destroy_on_close = true)
  *
  *  Markus (Teddii):
  *  v2.1.20 [changed] bug fixed in Luahid_open() and Luahid_open_path(), setting last HID device index back if no device was found
@@ -1064,6 +1065,7 @@ XPLMCommandRef MyToggleMacroBrowserCommand = nullptr;
 // so ImGui buttons always trigger canonical X-Plane commands outside draw callbacks
 // and before DO_EVERY_FRAME_CHUNK executes.
 XPLMCommandRef gFollowupCommand = nullptr;
+bool gPendingAirportLoadedReload = false;
 void EnqueueFollowupCommand(XPLMCommandRef cmd)
 {
     gFollowupCommand = cmd;
@@ -8650,6 +8652,7 @@ bool RunLuaChunk(const char* ChunkName)
 
 void ResetLuaEngine()
 {
+    gPendingAirportLoadedReload = false;
     const bool hadInitializedLuaState = gLuaStateInitialized;
     if (LuaResetCount > 0)
     {
@@ -9709,6 +9712,7 @@ PLUGIN_API void XPluginDisable(void)
     gLuaStateInitialized = false;
     gReloadNeedsNextFlightLoop = false;
     gFollowupCommand = nullptr;
+    gPendingAirportLoadedReload = false;
     lua_close(FWLLua);
     FWLLua = nullptr;
 
@@ -9954,6 +9958,7 @@ PLUGIN_API int XPluginEnable(void)
     // Starting the Lua engine
     /* use the default allocator. */
     gFollowupCommand = nullptr;
+    gPendingAirportLoadedReload = false;
     gLuaStateInitialized = false;
     gReloadNeedsNextFlightLoop = false;
     FWLLua = luaL_newstate();
@@ -10013,10 +10018,21 @@ PLUGIN_API void XPluginReceiveMessage(
 
     if (inMessage == XPLM_MSG_AIRPORT_LOADED)
     {
-        logMsg(logToDevCon,
-               "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
-        ReadPrefFile();
-        ReadAllScriptFiles();
+        if (LuaResetCount == 0)
+        {
+            logMsg(logToDevCon,
+                   "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
+            ReadPrefFile();
+            ReadAllScriptFiles();
+        }
+        else
+        {
+            // Defer subsequent reloads by 1 flight-loop tick so FlyWithLua never calls
+            // XPLMDestroyWindow() synchronously inside XPluginReceiveMessage(), which can be
+            // nested inside another plugin's XPLMDisplayMouseClickHook during situation/save
+            // loads in X-Plane 12 (avoiding XPLMPrivate.h:667 plugin-ownership deferred-kill assert).
+            gPendingAirportLoadedReload = true;
+        }
     }
 }
 
@@ -10497,6 +10513,14 @@ float MyEveryFrameLoopCallback(
     // newly reloaded scripts always execute their first do_every_frame() before their
     // first do_every_draw() (matching Plugins-menu command dispatch timing).
     const int resetsBeforeTick = LuaResetCount;
+    if (gPendingAirportLoadedReload)
+    {
+        gPendingAirportLoadedReload = false;
+        logMsg(logToDevCon,
+               "FlyWithLua: User switched to a new airport (or changed the plane). Script files have to be reloaded.");
+        ReadPrefFile();
+        ReadAllScriptFiles();
+    }
     if (gFollowupCommand != nullptr)
     {
         XPLMCommandRef cmd = gFollowupCommand;
