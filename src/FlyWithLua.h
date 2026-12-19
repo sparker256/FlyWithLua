@@ -31,6 +31,7 @@ enum ELogType
 namespace flywithlua {
 
 void logMsg (ELogType logType, std::string message ); //Teddii: added parameter logType //void logMsg ( std::string message );
+std::string ShortenPluginPathsInMessage(const std::string& message);
 void CopyDataRefsToLua( void );
 void CopyDataRefsToXPlane( void );
 
@@ -104,6 +105,55 @@ std::vector<MacroSummary> GetMacroSummaries();
 void TriggerMacroByIndex(int index);
 void RebuildAllMacroMenus();
 int GetEffectiveMacrosPerMenu();
+
+enum class ScriptOrigin {
+    Internal = 0,
+    UserScript = 1,
+    SubfolderAddon = 2,
+    ManualRun = 3
+};
+
+struct LoadedScriptSummary {
+    std::string key;
+    std::string fullPath;
+    std::string displayName;
+    ScriptOrigin origin = ScriptOrigin::UserScript;
+    int loadOrder = 0;
+    std::vector<std::string> macros;
+    std::vector<std::string> commands;
+    int openActionMacroIndex = -1; // Switch macro or unambiguous single macro index (-1 if none)
+    bool openActionIsSwitch = false;
+    bool openActionChecked = false;
+    int visibleWindowCount = 0;
+    int totalWindowCount = 0;
+};
+
+struct SkippedScriptSummary {
+    std::string key;
+    std::string fullPath;
+    std::string displayName;
+    ScriptOrigin origin = ScriptOrigin::UserScript;
+    bool isSubfolder = false;
+    bool hadOpenAction = false;
+};
+
+enum class ScriptOpenResult {
+    None = 0,
+    FocusedWindow = 1,
+    OpenedViaMacro = 2
+};
+
+std::string ResolveScriptOwnerKeyForLua(lua_State* L);
+std::vector<LoadedScriptSummary> GetLoadedScriptSummaries();
+std::vector<SkippedScriptSummary> GetSessionSkippedScripts();
+ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* outMacroName = nullptr);
+bool CloseScriptWindowsByKey(const std::string& key);
+void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
+                               const std::vector<std::string>& keysToEnable,
+                               bool openIfLazy = false);
+void SkipScriptForSessionAndReload(const std::string& key);
+void UnskipScriptForSessionAndReload(const std::string& key);
+void ClearAllSessionSkippedScriptsAndReload();
 }
 
 #endif

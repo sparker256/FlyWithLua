@@ -55,6 +55,12 @@ public:
     virtual void setClickCallback(ClickCallback /* cb */) {}
     virtual void setCloseCallback(CloseCallback /* cb */) {}
     virtual void setKeyCallback(KeyCallback /* cb */) {}
+
+    void setOwnerScriptKey(const std::string& key) { mOwnerScriptKey = key; }
+    const std::string& getOwnerScriptKey() const { return mOwnerScriptKey; }
+
+private:
+    std::string mOwnerScriptKey;
 };
 
 class LegacyFloatingWindow : public FloatingWindow {

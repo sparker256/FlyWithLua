@@ -483,6 +483,7 @@ struct MacroTableStructure
     double         WatchOnNum{};
     double         WatchOffNum{};
     std::string    WatchVarName;
+    std::string    OwnerScriptKey;
 };
 
 static MacroTableStructure       MacroTable[MAXMACROS];
@@ -593,12 +594,35 @@ XPLMDataTypeID GetDataRefTypeCompat(XPLMDataRef ref)
 
 struct LoadedScriptRecord
 {
+    std::string              fullPath;
     std::string              displayName;
+    std::string              subfolderDir; // Canonical parent dir for SubfolderAddon prefix matching
+    ScriptOrigin             origin = ScriptOrigin::UserScript;
+    int                      loadOrder = 0;
     std::vector<std::string> macros;
     std::vector<std::string> commands;
 };
 
 static std::unordered_map<std::string, LoadedScriptRecord> s_LoadedScripts;
+static int s_LoadedScriptOrderCounter = 0;
+static std::string s_CurrentlyLoadingScriptKey;
+static std::string s_CurrentlyExecutingMacroScriptKey;
+static std::unordered_map<std::string, SkippedScriptSummary> s_SessionSkippedScripts;
+
+struct ScopedStringGuard
+{
+    std::string& target;
+    std::string  previous;
+    ScopedStringGuard(std::string& ref, const std::string& nextVal)
+        : target(ref), previous(ref)
+    {
+        target = nextVal;
+    }
+    ~ScopedStringGuard()
+    {
+        target = std::move(previous);
+    }
+};
 
 static std::string NormalizeLoadedScriptKey(const std::string& rawPath)
 {
@@ -666,6 +690,7 @@ void EraseDataRefTable()
         macro.WatchOnNum    = 0.0;
         macro.WatchOffNum   = 0.0;
         macro.WatchVarName.clear();
+        macro.OwnerScriptKey.clear();
     }
 
     MacroTableLastElement = -1;
@@ -688,6 +713,178 @@ void EraseDataRefTable()
 
     SwitchTableLastElement = -1;
     s_LoadedScripts.clear();
+    s_LoadedScriptOrderCounter = 0;
+}
+
+std::string ResolveScriptOwnerKeyForLua(lua_State* L)
+{
+    if (!s_CurrentlyLoadingScriptKey.empty())
+    {
+        return s_CurrentlyLoadingScriptKey;
+    }
+    if (L != nullptr)
+    {
+        lua_Debug ar{};
+        for (int level = 0; level < 16 && lua_getstack(L, level, &ar); ++level)
+        {
+            if (lua_getinfo(L, "S", &ar) && ar.source != nullptr && ar.source[0] == '@')
+            {
+                const std::string norm = NormalizeLoadedScriptKey(ar.source + 1);
+                if (s_LoadedScripts.find(norm) != s_LoadedScripts.end())
+                {
+                    return norm;
+                }
+                for (const auto& kv : s_LoadedScripts)
+                {
+                    if (!kv.second.subfolderDir.empty())
+                    {
+                        const std::string prefix = kv.second.subfolderDir + "/";
+                        if (norm.size() >= prefix.size() &&
+                            norm.compare(0, prefix.size(), prefix) == 0)
+                        {
+                            return kv.first;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!s_CurrentlyExecutingMacroScriptKey.empty())
+    {
+        return s_CurrentlyExecutingMacroScriptKey;
+    }
+    return {};
+}
+
+static int FindOpenActionMacroForScript(const std::string& key, bool& outIsSwitch, bool& outChecked)
+{
+    outIsSwitch = false;
+    outChecked = false;
+    if (key.empty()) return -1;
+
+    int switchIdx = -1;
+    int switchCount = 0;
+    int actionIdx = -1;
+    int actionCount = 0;
+
+    for (int i = 0; i <= MacroTableLastElement; ++i)
+    {
+        const auto& m = MacroTable[i];
+        if (m.IsATC || m.OwnerScriptKey != key) continue;
+        if (m.IsSwitch)
+        {
+            switchIdx = i;
+            ++switchCount;
+        }
+        else
+        {
+            actionIdx = i;
+            ++actionCount;
+        }
+    }
+
+    if (switchCount == 1)
+    {
+        outIsSwitch = true;
+        outChecked = MacroTable[switchIdx].IsChecked;
+        return switchIdx;
+    }
+    if (switchCount == 0 && actionCount == 1)
+    {
+        outIsSwitch = false;
+        outChecked = false;
+        return actionIdx;
+    }
+    return -1;
+}
+
+std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
+{
+    std::vector<LoadedScriptSummary> out;
+    out.reserve(s_LoadedScripts.size());
+    for (const auto& kv : s_LoadedScripts)
+    {
+        const std::string& key = kv.first;
+        const LoadedScriptRecord& rec = kv.second;
+
+        LoadedScriptSummary s;
+        s.key = key;
+        s.fullPath = rec.fullPath;
+        s.displayName = rec.displayName;
+        s.origin = rec.origin;
+        s.loadOrder = rec.loadOrder;
+        s.macros = rec.macros;
+        s.commands = rec.commands;
+        s.openActionMacroIndex = FindOpenActionMacroForScript(key, s.openActionIsSwitch, s.openActionChecked);
+        flwnd::CountScriptWindows(key, s.visibleWindowCount, s.totalWindowCount);
+        out.push_back(std::move(s));
+    }
+
+    std::sort(out.begin(), out.end(), [](const LoadedScriptSummary& a, const LoadedScriptSummary& b) {
+        if (a.origin != b.origin)
+        {
+            auto rank = [](ScriptOrigin o) -> int {
+                switch (o)
+                {
+                    case ScriptOrigin::SubfolderAddon: return 0;
+                    case ScriptOrigin::UserScript:     return 1;
+                    case ScriptOrigin::ManualRun:      return 2;
+                    case ScriptOrigin::Internal:       return 3;
+                }
+                return 4;
+            };
+            return rank(a.origin) < rank(b.origin);
+        }
+        std::string al = a.displayName, bl = b.displayName;
+        std::transform(al.begin(), al.end(), al.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::transform(bl.begin(), bl.end(), bl.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (al != bl) return al < bl;
+        return a.loadOrder < b.loadOrder;
+    });
+    return out;
+}
+
+std::vector<SkippedScriptSummary> GetSessionSkippedScripts()
+{
+    std::vector<SkippedScriptSummary> out;
+    out.reserve(s_SessionSkippedScripts.size());
+    for (const auto& kv : s_SessionSkippedScripts)
+    {
+        out.push_back(kv.second);
+    }
+    std::sort(out.begin(), out.end(), [](const SkippedScriptSummary& a, const SkippedScriptSummary& b) {
+        std::string al = a.displayName, bl = b.displayName;
+        std::transform(al.begin(), al.end(), al.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        std::transform(bl.begin(), bl.end(), bl.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return al < bl;
+    });
+    return out;
+}
+
+bool CloseScriptWindowsByKey(const std::string& key);
+
+void SkipScriptForSessionAndReload(const std::string& key)
+{
+    if (key.empty()) return;
+    ApplyScriptSessionChanges({key}, {});
+}
+
+void UnskipScriptForSessionAndReload(const std::string& key)
+{
+    if (key.empty()) return;
+    ApplyScriptSessionChanges({}, {key});
+}
+
+void ClearAllSessionSkippedScriptsAndReload()
+{
+    if (s_SessionSkippedScripts.empty()) return;
+    std::vector<std::string> allKeys;
+    allKeys.reserve(s_SessionSkippedScripts.size());
+    for (const auto& kv : s_SessionSkippedScripts)
+    {
+        allKeys.push_back(kv.first);
+    }
+    ApplyScriptSessionChanges({}, allKeys);
 }
 
 struct CommandTableStructure
@@ -1125,7 +1322,7 @@ static void LogTopLuaError()
         const char* luaErr = lua_tostring(FWLLua, -1);
         if (luaErr != nullptr && luaErr[0] != '\0')
         {
-            logMsg(logToDevCon, std::string("FlyWithLua Error: ").append(luaErr));
+            logMsg(logToDevCon, std::string("FlyWithLua Error: ").append(ShortenPluginPathsInMessage(luaErr)));
         }
     }
 }
@@ -3298,6 +3495,7 @@ void TriggerMacroByIndex(int index)
         return;
     }
     auto& m = MacroTable[index];
+    ScopedStringGuard macroGuard(s_CurrentlyExecutingMacroScriptKey, m.OwnerScriptKey);
     if (m.IsSwitch)
     {
         XPLMMenuID targetMenu = m.MenuId ? m.MenuId : MacroMenuId;
@@ -3324,6 +3522,111 @@ void TriggerMacroByIndex(int index)
     {
         RunLuaString(m.ActivateCommand);
     }
+}
+
+ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* outMacroName)
+{
+    if (outMacroName) outMacroName->clear();
+    if (key.empty()) return ScriptOpenResult::None;
+
+    int visCount = 0, totCount = 0;
+    flwnd::CountScriptWindows(key, visCount, totCount);
+
+    // 1. If the script already has a VISIBLE window, just bring it to front (zero Lua calls).
+    if (visCount > 0)
+    {
+        flwnd::FocusScriptWindows(key);
+        return ScriptOpenResult::FocusedWindow;
+    }
+
+    // 2. No visible window (either none created yet, or pre-created hidden like brat-hud.lua):
+    //    If it owns an unchecked switch macro, activate the switch macro first so scripts that
+    //    sync window visibility to a Lua global in do_every_frame() stay open instead of re-hiding!
+    bool isSwitch = false;
+    bool isChecked = false;
+    const int macroIdx = FindOpenActionMacroForScript(key, isSwitch, isChecked);
+    if (LuaIsRunning && FWLLua != nullptr && macroIdx >= 0 && macroIdx <= MacroTableLastElement)
+    {
+        auto& m = MacroTable[macroIdx];
+        if (isSwitch && !isChecked)
+        {
+            if (outMacroName) *outMacroName = m.MacroName;
+            ScopedStringGuard macroGuard(s_CurrentlyExecutingMacroScriptKey, key);
+            XPLMMenuID targetMenu = m.MenuId ? m.MenuId : MacroMenuId;
+            m.IsChecked = true;
+            if (targetMenu != nullptr && m.XPLM_Index >= 0)
+            {
+                XPLMCheckMenuItem(targetMenu, m.XPLM_Index, xplm_Menu_Checked);
+            }
+            RunLuaString(m.ActivateCommand);
+            flwnd::FocusScriptWindows(key);
+            return ScriptOpenResult::OpenedViaMacro;
+        }
+    }
+
+    // 3. If it owns a hidden window (without an unchecked switch macro), unhide & focus it.
+    if (totCount > 0 && flwnd::FocusScriptWindows(key))
+    {
+        return ScriptOpenResult::FocusedWindow;
+    }
+
+    // 4. Otherwise, if it has an unambiguous single action macro (or checked switch macro with no window), trigger it.
+    if (!LuaIsRunning || FWLLua == nullptr || macroIdx < 0 || macroIdx > MacroTableLastElement)
+    {
+        return ScriptOpenResult::None;
+    }
+    auto& m = MacroTable[macroIdx];
+    if (outMacroName) *outMacroName = m.MacroName;
+    ScopedStringGuard macroGuard(s_CurrentlyExecutingMacroScriptKey, key);
+    if (isSwitch)
+    {
+        XPLMMenuID targetMenu = m.MenuId ? m.MenuId : MacroMenuId;
+        m.IsChecked = true;
+        if (targetMenu != nullptr && m.XPLM_Index >= 0)
+        {
+            XPLMCheckMenuItem(targetMenu, m.XPLM_Index, xplm_Menu_Checked);
+        }
+        RunLuaString(m.ActivateCommand);
+    }
+    else
+    {
+        RunLuaString(m.ActivateCommand);
+    }
+    flwnd::FocusScriptWindows(key);
+    return ScriptOpenResult::OpenedViaMacro;
+}
+
+bool CloseScriptWindowsByKey(const std::string& key)
+{
+    if (key.empty()) return false;
+    bool closedAny = false;
+
+    // If this script owns a checked switch macro (e.g., brat-hud.lua's "Toggle HUD"),
+    // deactivate the switch macro too so do_every_frame() state-sync doesn't immediately re-open it!
+    if (LuaIsRunning && FWLLua != nullptr)
+    {
+        bool isSwitch = false;
+        bool isChecked = false;
+        const int macroIdx = FindOpenActionMacroForScript(key, isSwitch, isChecked);
+        if (isSwitch && isChecked && macroIdx >= 0 && macroIdx <= MacroTableLastElement)
+        {
+            auto& m = MacroTable[macroIdx];
+            ScopedStringGuard macroGuard(s_CurrentlyExecutingMacroScriptKey, key);
+            XPLMMenuID targetMenu = m.MenuId ? m.MenuId : MacroMenuId;
+            m.IsChecked = false;
+            if (targetMenu != nullptr && m.XPLM_Index >= 0)
+            {
+                XPLMCheckMenuItem(targetMenu, m.XPLM_Index, xplm_Menu_Unchecked);
+            }
+            RunLuaString(m.DeactivateCommand);
+            closedAny = true;
+        }
+    }
+    if (flwnd::CloseScriptWindows(key))
+    {
+        closedAny = true;
+    }
+    return closedAny;
 }
 
 static bool IsLuaBoundaryChar(char c)
@@ -3514,6 +3817,7 @@ static int LuaAddMacro(lua_State* L)
         entry.CommandRef = nullptr;
         entry.HasStateWatch = false;
         entry.WatchVarName.clear();
+        entry.OwnerScriptKey = ResolveScriptOwnerKeyForLua(L);
 
         std::string varOn, varOff;
         bool boolOn = false, boolOff = false, valBoolOn = false, valBoolOff = false;
@@ -3584,6 +3888,7 @@ static int LuaAddMacro(lua_State* L)
     entry.IsChecked  = false;
     entry.HasStateWatch = false;
     entry.WatchVarName.clear();
+    entry.OwnerScriptKey = ResolveScriptOwnerKeyForLua(L);
     entry.CommandRef = ResolveMacroCommandRef(entry.ActivateCommand);
     RebuildMacroSubmenu(MacroMenuId, false);
     return 0;
@@ -3626,6 +3931,7 @@ static int LuaAddATCMacro(lua_State* L)
     entry.IsChecked  = false;
     entry.HasStateWatch = false;
     entry.WatchVarName.clear();
+    entry.OwnerScriptKey = ResolveScriptOwnerKeyForLua(L);
     entry.CommandRef = ResolveMacroCommandRef(entry.ActivateCommand);
     RebuildMacroSubmenu(ATCMenuId, true);
     return 0;
@@ -7887,18 +8193,60 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
                               bool reportToConsole,
                               bool quiet,
                               bool logToFile,
+                              ScriptOrigin origin = ScriptOrigin::UserScript,
+                              bool openIfLazy = false,
                               std::string* outReason = nullptr,
                               bool* outAlreadyLoaded = nullptr)
 {
     if (outAlreadyLoaded) *outAlreadyLoaded = false;
 
     const std::string canonKey = NormalizeLoadedScriptKey(resolvedPath);
-    const std::string shortName = std::filesystem::path(resolvedPath).filename().string();
+    std::filesystem::path pResolved(resolvedPath);
+    std::string shortName = pResolved.filename().string();
+    std::string subfolderDir;
+    if (isSubfolder)
+    {
+        const std::string folderName = pResolved.parent_path().filename().string();
+        if (!folderName.empty())
+        {
+            shortName = folderName + "/" + shortName;
+        }
+        subfolderDir = NormalizeLoadedScriptKey(pResolved.parent_path().generic_string());
+    }
 
     auto existingIt = s_LoadedScripts.find(canonKey);
     if (!force && existingIt != s_LoadedScripts.end())
     {
         if (outAlreadyLoaded) *outAlreadyLoaded = true;
+
+        if (openIfLazy)
+        {
+            std::string openedMacro;
+            const ScriptOpenResult res = OpenOrFocusScriptByKey(canonKey, &openedMacro);
+            if (res == ScriptOpenResult::FocusedWindow)
+            {
+                if (!quiet)
+                {
+                    devcon::AppendConsoleMessage(
+                        "<badge=info bold>FOCUSED</badge> <color=#38bdf8>" + EscapeStyledConsoleText(existingIt->second.displayName) +
+                        "</color> is already running -- brought its window to front.",
+                        devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
+                }
+                return true;
+            }
+            if (res == ScriptOpenResult::OpenedViaMacro)
+            {
+                if (!quiet)
+                {
+                    devcon::AppendConsoleMessage(
+                        "<badge=success bold>OPENED</badge> <color=#38bdf8>" + EscapeStyledConsoleText(existingIt->second.displayName) +
+                        "</color> is already loaded -- activated <color=#fbbf24>\"" + EscapeStyledConsoleText(openedMacro) + "\"</color>.",
+                        devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
+                }
+                return true;
+            }
+        }
+
         if (outReason) *outReason = "already loaded";
         if (logToFile)
         {
@@ -7907,7 +8255,7 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         if (!quiet)
         {
             const std::string hint = reportToConsole ? FormatLoadedScriptRegistrationHint(existingIt->second) : std::string();
-            std::string msg = "<badge=warning>SKIPPED</badge> <color=#38bdf8>" + EscapeStyledConsoleText(shortName) + "</color> is already loaded in this session";
+            std::string msg = "<badge=warning bold>SKIPPED</badge> <color=#38bdf8>" + EscapeStyledConsoleText(existingIt->second.displayName) + "</color> is already loaded in this session";
             if (!hint.empty())
             {
                 msg += " -- registered " + hint;
@@ -7927,7 +8275,65 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
     const int cmdBefore   = CommandTableLastElement;
     const int savedTop    = (FWLLua != nullptr) ? lua_gettop(FWLLua) : 0;
 
-    const bool ok = ReadScriptFile(resolvedPath.c_str(), isSubfolder);
+    bool ok = false;
+    {
+        ScopedStringGuard loadGuard(s_CurrentlyLoadingScriptKey, canonKey);
+
+        // Ensure subfolder scripts loaded via run_script() / Run File... / in-place re-enable
+        // get the exact same SCRIPT_DIRECTORY / CURRENT_SCRIPT_DIRECTORY / SCRIPT_SUBDIRECTORY
+        // globals as startup ReadAllScriptFiles() (restoring prior globals on scope exit).
+        struct ScopedSubfolderGlobals {
+            lua_State* L = nullptr;
+            bool active = false;
+            std::string prevScriptDir, prevCurScriptDir, prevScriptSubDir;
+            bool hasPrevScriptDir = false, hasPrevCurScriptDir = false, hasPrevScriptSubDir = false;
+
+            ScopedSubfolderGlobals(lua_State* state, bool enable, const std::string& folderName) : L(state) {
+                if (!enable || L == nullptr || folderName.empty()) return;
+                auto saveGlobal = [&](const char* name, std::string& dst, bool& has) {
+                    lua_getglobal(L, name);
+                    if (lua_isstring(L, -1)) {
+                        dst = lua_tostring(L, -1);
+                        has = true;
+                    }
+                    lua_pop(L, 1);
+                };
+                saveGlobal("SCRIPT_DIRECTORY", prevScriptDir, hasPrevScriptDir);
+                saveGlobal("CURRENT_SCRIPT_DIRECTORY", prevCurScriptDir, hasPrevCurScriptDir);
+                saveGlobal("SCRIPT_SUBDIRECTORY", prevScriptSubDir, hasPrevScriptSubDir);
+
+                const char* dirSep = XPLMGetDirectorySeparator();
+                const std::string subDir = folderName + dirSep;
+                const std::string curDir = scriptDir + dirSep + subDir;
+                lua_pushstring(L, curDir.c_str());
+                lua_setglobal(L, "CURRENT_SCRIPT_DIRECTORY");
+                lua_pushstring(L, subDir.c_str());
+                lua_setglobal(L, "SCRIPT_SUBDIRECTORY");
+                if (subfolder_sets_script_directory != 0) {
+                    lua_pushstring(L, curDir.c_str());
+                } else {
+                    lua_pushstring(L, (scriptDir + dirSep).c_str());
+                }
+                lua_setglobal(L, "SCRIPT_DIRECTORY");
+                active = true;
+            }
+            ~ScopedSubfolderGlobals() {
+                if (!active || L == nullptr) return;
+                auto restoreGlobal = [&](const char* name, const std::string& val, bool has) {
+                    if (has) lua_pushstring(L, val.c_str());
+                    else lua_pushnil(L);
+                    lua_setglobal(L, name);
+                };
+                restoreGlobal("SCRIPT_DIRECTORY", prevScriptDir, hasPrevScriptDir);
+                restoreGlobal("CURRENT_SCRIPT_DIRECTORY", prevCurScriptDir, hasPrevCurScriptDir);
+                restoreGlobal("SCRIPT_SUBDIRECTORY", prevScriptSubDir, hasPrevScriptSubDir);
+            }
+        };
+
+        const std::string subFolderName = isSubfolder ? pResolved.parent_path().filename().string() : std::string();
+        ScopedSubfolderGlobals subGlobals(FWLLua, isSubfolder, subFolderName);
+        ok = ReadScriptFile(resolvedPath.c_str(), isSubfolder);
+    }
 
     std::string errText;
     if (!ok && FWLLua != nullptr && lua_gettop(FWLLua) > savedTop && lua_isstring(FWLLua, -1))
@@ -7947,9 +8353,17 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
     }
 
     LoadedScriptRecord& rec = s_LoadedScripts[canonKey];
+    rec.fullPath = resolvedPath;
     rec.displayName = shortName;
+    if (!subfolderDir.empty()) rec.subfolderDir = subfolderDir;
+    rec.origin = origin;
+    if (rec.loadOrder == 0) rec.loadOrder = ++s_LoadedScriptOrderCounter;
     for (int i = macroBefore + 1; i <= MacroTableLastElement; ++i)
     {
+        if (MacroTable[i].OwnerScriptKey.empty())
+        {
+            MacroTable[i].OwnerScriptKey = canonKey;
+        }
         const std::string& m = MacroTable[i].MacroName;
         if (!m.empty() && std::find(rec.macros.begin(), rec.macros.end(), m) == rec.macros.end())
         {
@@ -7969,11 +8383,27 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
     {
         logMsg(logToDevCon, "FlyWithLua Info: run_script() finished loading script file " + resolvedPath);
     }
+
+    std::string autoOpenedMacro;
+    ScriptOpenResult autoOpenRes = ScriptOpenResult::None;
+    if (openIfLazy)
+    {
+        autoOpenRes = OpenOrFocusScriptByKey(canonKey, &autoOpenedMacro);
+    }
+
     if (!quiet)
     {
         const std::string hint = reportToConsole ? FormatLoadedScriptRegistrationHint(rec) : std::string();
         std::string msg = "Loaded <color=#38bdf8>" + EscapeStyledConsoleText(shortName) + "</color>";
-        if (!hint.empty())
+        if (autoOpenRes == ScriptOpenResult::OpenedViaMacro && !autoOpenedMacro.empty())
+        {
+            msg += " -- opened via <color=#fbbf24>\"" + EscapeStyledConsoleText(autoOpenedMacro) + "\"</color>.";
+        }
+        else if (autoOpenRes == ScriptOpenResult::FocusedWindow)
+        {
+            msg += " -- window opened & focused.";
+        }
+        else if (!hint.empty())
         {
             msg += " -- registered " + hint + ".";
         }
@@ -7984,6 +8414,110 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         devcon::AppendConsoleMessage(msg, devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
     }
     return true;
+}
+
+void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
+                               const std::vector<std::string>& keysToEnable,
+                               bool openIfLazy)
+{
+    if (keysToSkip.empty() && keysToEnable.empty()) return;
+
+    // If any currently-loaded scripts are being disabled/skipped, apply all session skip
+    // updates together and trigger ONE clean Reload Scripts so VM state is torn down cleanly.
+    if (!keysToSkip.empty())
+    {
+        std::vector<std::string> skippedNames;
+        for (const auto& key : keysToSkip)
+        {
+            if (key.empty()) continue;
+            auto it = s_LoadedScripts.find(key);
+            SkippedScriptSummary entry;
+            entry.key = key;
+            if (it != s_LoadedScripts.end())
+            {
+                entry.fullPath = it->second.fullPath;
+                entry.displayName = it->second.displayName;
+                entry.origin = it->second.origin;
+                entry.isSubfolder = (it->second.origin == ScriptOrigin::SubfolderAddon);
+                int visW = 0, totW = 0;
+                flwnd::CountScriptWindows(key, visW, totW);
+                bool dummySw = false, dummyChk = false;
+                entry.hadOpenAction = (totW > 0) || (FindOpenActionMacroForScript(key, dummySw, dummyChk) >= 0);
+            }
+            else
+            {
+                entry.fullPath = key;
+                entry.displayName = std::filesystem::path(key).filename().string();
+            }
+            s_SessionSkippedScripts[key] = entry;
+            skippedNames.push_back(entry.displayName);
+        }
+        size_t reenabledCount = 0;
+        for (const auto& key : keysToEnable)
+        {
+            if (s_SessionSkippedScripts.erase(key) > 0)
+            {
+                ++reenabledCount;
+            }
+        }
+        std::string msg = "<badge=warning bold>SKIPPED</badge> Skipping ";
+        if (skippedNames.size() == 1)
+        {
+            msg += "<color=#38bdf8>" + EscapeStyledConsoleText(skippedNames[0]) + "</color>";
+        }
+        else
+        {
+            msg += std::to_string(skippedNames.size()) + " scripts";
+        }
+        if (reenabledCount > 0)
+        {
+            msg += " (and re-enabling " + std::to_string(reenabledCount) + ")";
+        }
+        msg += " for this session -- reloading Lua scripts (files on disk are untouched).";
+        devcon::AppendConsoleMessage(msg, devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
+        EnqueueFollowupCommand(MyReloadScriptsCommand);
+        return;
+    }
+
+    // Re-enabling skipped scripts ONLY (no teardowns needed): load each directly in-place
+    // via RunScriptFileOnce() without disturbing any other running script or open window!
+    std::vector<SkippedScriptSummary> toLoad;
+    toLoad.reserve(keysToEnable.size());
+    for (const auto& key : keysToEnable)
+    {
+        auto it = s_SessionSkippedScripts.find(key);
+        if (it != s_SessionSkippedScripts.end())
+        {
+            toLoad.push_back(it->second);
+            s_SessionSkippedScripts.erase(it);
+        }
+    }
+    if (toLoad.empty()) return;
+
+    if (!LuaIsRunning || FWLLua == nullptr)
+    {
+        devcon::AppendConsoleMessage(
+            "<badge=success bold>RE-ENABLED</badge> Re-enabled " + std::to_string(toLoad.size()) +
+            " script" + (toLoad.size() == 1 ? "" : "s") + " -- reloading Lua scripts.",
+            devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
+        EnqueueFollowupCommand(MyReloadScriptsCommand);
+        return;
+    }
+
+    std::sort(toLoad.begin(), toLoad.end(), [](const SkippedScriptSummary& a, const SkippedScriptSummary& b) {
+        return a.displayName < b.displayName;
+    });
+    for (const auto& entry : toLoad)
+    {
+        RunScriptFileOnce(entry.fullPath,
+                          entry.isSubfolder,
+                          /*force=*/false,
+                          /*reportToConsole=*/true,
+                          /*quiet=*/false,
+                          /*logToFile=*/true,
+                          entry.origin,
+                          openIfLazy);
+    }
 }
 
 static int LuaRunScript(lua_State* L)
@@ -8007,6 +8541,8 @@ static int LuaRunScript(lua_State* L)
     bool report = true;
     bool quiet  = false;
     bool logIt  = true;
+    bool openOpt = true;
+    bool openSpecified = false;
     if (lua_gettop(L) >= 2)
     {
         if (lua_isboolean(L, 2))
@@ -8015,21 +8551,27 @@ static int LuaRunScript(lua_State* L)
         }
         else if (lua_istable(L, 2))
         {
-            auto readOptBool = [&](const char* key, bool defVal) -> bool {
+            auto readOptBool = [&](const char* key, bool defVal, bool* outPresent = nullptr) -> bool {
                 lua_getfield(L, 2, key);
                 bool out = defVal;
                 if (!lua_isnil(L, -1))
                 {
                     out = (lua_toboolean(L, -1) != 0);
+                    if (outPresent) *outPresent = true;
                 }
                 lua_pop(L, 1);
                 return out;
             };
-            force  = readOptBool("force", false);
-            report = readOptBool("report", true);
-            quiet  = readOptBool("quiet", false);
-            logIt  = readOptBool("log", true);
+            force   = readOptBool("force", false);
+            report  = readOptBool("report", true);
+            quiet   = readOptBool("quiet", false);
+            logIt   = readOptBool("log", true);
+            openOpt = readOptBool("open", true, &openSpecified);
         }
+    }
+    if (!openSpecified)
+    {
+        openOpt = (report && !quiet);
     }
 
     // Resolve path: accept absolute paths, paths relative to PLUGIN_MAIN_DIRECTORY (FlyWithLua/),
@@ -8074,24 +8616,51 @@ static int LuaRunScript(lua_State* L)
         return 2;
     }
 
-    // Detect whether this file is a 1-level addon script inside Scripts/<Subfolder>/
+    // Detect origin: Internals/ (or FlyWithLua.ini bootstrap), Scripts/<Subfolder>/, Scripts/, or ManualRun
     bool isSubfolder = false;
+    ScriptOrigin runOrigin = ScriptOrigin::ManualRun;
     {
         std::error_code ecSub;
-        std::filesystem::path canonFile = std::filesystem::weakly_canonical(resolved, ecSub);
-        std::filesystem::path canonScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ecSub);
-        if (!ecSub && !canonFile.empty() && !canonScripts.empty())
+        std::filesystem::path canonFile      = std::filesystem::weakly_canonical(resolved, ecSub);
+        std::filesystem::path canonScripts   = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ecSub);
+        std::filesystem::path canonInternals = std::filesystem::weakly_canonical(std::filesystem::path(internalsDir), ecSub);
+
+        const bool loadingFromInternal = !s_CurrentlyLoadingScriptKey.empty() &&
+                                         s_CurrentlyLoadingScriptKey.find("/Internals/") != std::string::npos;
+        bool insideInternals = false;
+        if (!canonFile.empty() && !canonInternals.empty())
+        {
+            const std::string fStr = canonFile.generic_string();
+            const std::string iStr = canonInternals.generic_string();
+            const std::string iPrefix = (!iStr.empty() && iStr.back() == '/') ? iStr : (iStr + "/");
+            insideInternals = (fStr.size() >= iPrefix.size() && fStr.compare(0, iPrefix.size(), iPrefix) == 0);
+        }
+
+        if (insideInternals || loadingFromInternal)
+        {
+            runOrigin = ScriptOrigin::Internal;
+        }
+        else if (!canonFile.empty() && !canonScripts.empty())
         {
             if (canonFile.parent_path().parent_path() == canonScripts)
             {
                 isSubfolder = true;
+                runOrigin = ScriptOrigin::SubfolderAddon;
+            }
+            else if (canonFile.parent_path() == canonScripts)
+            {
+                runOrigin = ScriptOrigin::UserScript;
             }
         }
     }
 
+    // Explicitly running a session-skipped script un-skips it for the session.
+    const std::string canonKey = NormalizeLoadedScriptKey(resolved.generic_string());
+    s_SessionSkippedScripts.erase(canonKey);
+
     std::string reason;
     bool alreadyLoaded = false;
-    const bool ok = RunScriptFileOnce(resolved.generic_string(), isSubfolder, force, report, quiet, logIt, &reason, &alreadyLoaded);
+    const bool ok = RunScriptFileOnce(resolved.generic_string(), isSubfolder, force, report, quiet, logIt, runOrigin, openOpt, &reason, &alreadyLoaded);
     lua_pushboolean(L, ok ? 1 : 0);
     if (!ok && !reason.empty())
     {
@@ -8967,7 +9536,7 @@ bool ReadScriptFile(const char* FileNameToRead, bool isSubfolder)
     {
         LogTopLuaError();
         logMsg(logToDevCon,
-               std::string("FlyWithLua Error: Can't execute script file: ").append(FileNameToRead));
+               std::string("FlyWithLua Error: Can't execute script file: ").append(ShortenPluginPathsInMessage(FileNameToRead)));
         return false;
     }
     CopyDataRefsToXPlane();
@@ -9266,7 +9835,7 @@ bool ReadAllScriptFiles()
 
     logMsg(logToDevCon, "FlyWithLua Info: FlyWithLua.ini full path ");
     logMsg(logToDevCon, IntPathAndName);
-    if (RunScriptFileOnce(IntPathAndName, false, /*force=*/false, /*reportToConsole=*/false, /*quiet=*/true, /*logToFile=*/false))
+    if (RunScriptFileOnce(IntPathAndName, false, /*force=*/false, /*reportToConsole=*/false, /*quiet=*/true, /*logToFile=*/false, ScriptOrigin::Internal, /*openIfLazy=*/false))
     {
         logMsg(logToDevCon, "FlyWithLua Info: Load ini file.");
     } else
@@ -9356,15 +9925,23 @@ bool ReadAllScriptFiles()
         oss_ScrPathAndName << scriptDir << "/" << FileToLoad;
         auto ScrPathAndName = oss_ScrPathAndName.str();
 
+        const std::string scrCanonKey = NormalizeLoadedScriptKey(ScrPathAndName);
+        if (s_SessionSkippedScripts.find(scrCanonKey) != s_SessionSkippedScripts.end())
+        {
+            logMsg(logToDevCon, ("FlyWithLua Info: Skipping session-disabled script file " + ScrPathAndName));
+            continue;
+        }
+
         logMsg(logToDevCon, ("FlyWithLua Info: Start loading script file " + ScrPathAndName));
         // XPLMCheckMenuItemState(FlyWithLuaMenuId, DevModeCheckedPosition, &DevMode);
-        if (RunScriptFileOnce(ScrPathAndName, isSubfolder, /*force=*/false, /*reportToConsole=*/false, /*quiet=*/true, /*logToFile=*/false))
+        const ScriptOrigin scrOrigin = isSubfolder ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript;
+        if (RunScriptFileOnce(ScrPathAndName, isSubfolder, /*force=*/false, /*reportToConsole=*/false, /*quiet=*/true, /*logToFile=*/false, scrOrigin, /*openIfLazy=*/false))
         {
             logMsg(logToDevCon,
                    ("FlyWithLua Info: Finished loading script file " + ScrPathAndName));
         } else
         {
-            logMsg(logToDevCon, ("FlyWithLua Error: Unable to load script file " + ScrPathAndName));
+            logMsg(logToDevCon, ("FlyWithLua Error: Unable to load script file " + ShortenPluginPathsInMessage(ScrPathAndName)));
             if (developer_mode == 1)
             {
                 LuaIsRunning = false;
@@ -9382,13 +9959,13 @@ bool ReadAllScriptFiles()
                 if (result == 0)
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: 1st Moved Bad Script to " + QuaPathAndName));
+                           ("FlyWithLua Info: 1st Moved Bad Script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
                     bad_script_count = bad_script_count + 1;
                 }
                 else
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: Could not move bad script to " + QuaPathAndName));
+                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
                     LuaIsRunning = false;
                     // Added this break to prevent CTD from flooding the Log.txt file.
                     break;
@@ -9402,7 +9979,7 @@ bool ReadAllScriptFiles()
         if (!LuaIsRunning)
         {
             logMsg(logToDevCon,
-                   ("FlyWithLua Error: The error seems to be inside of script file " + ScrPathAndName));
+                   ("FlyWithLua Error: The error seems to be inside of script file " + ShortenPluginPathsInMessage(ScrPathAndName)));
             if (developer_mode == 1)
             {
                 return false;
@@ -9419,13 +9996,13 @@ bool ReadAllScriptFiles()
                 if (result == 0)
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: 2nd Moved Bad Script to " + QuaPathAndName));
+                           ("FlyWithLua Info: 2nd Moved Bad Script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
                     bad_script_count = bad_script_count + 1;
                 }
                 else
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: Could not move bad script to " + QuaPathAndName));
+                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
                     LuaIsRunning = false;
                     // Added this break to prevent CTD from flooding the Log.txt file.
                     break;
@@ -9713,6 +10290,7 @@ PLUGIN_API void XPluginDisable(void)
     gReloadNeedsNextFlightLoop = false;
     gFollowupCommand = nullptr;
     gPendingAirportLoadedReload = false;
+    s_SessionSkippedScripts.clear();
     lua_close(FWLLua);
     FWLLua = nullptr;
 
@@ -10767,6 +11345,159 @@ void FlyWithLuaMenuHandler(void* /*mRef*/, void* iRef)
 }
 
 
+std::string ShortenPluginPathsInMessage(const std::string& message)
+{
+    if (message.empty() || pluginMainDir.empty())
+    {
+        return message;
+    }
+
+    auto stripTrailingSeps = [](std::string p) {
+        while (p.size() > 1 && (p.back() == '/' || p.back() == '\\'))
+        {
+            p.pop_back();
+        }
+        return p;
+    };
+
+    const std::string rawMain = stripTrailingSeps(pluginMainDir);
+    std::error_code ec;
+    const std::filesystem::path canonMainPath = std::filesystem::weakly_canonical(std::filesystem::path(rawMain), ec);
+    const std::string canonMain = (!ec && !canonMainPath.empty())
+                                      ? stripTrailingSeps(canonMainPath.generic_string())
+                                      : std::string();
+
+    std::string out = message;
+
+    auto erasePrefixFollowedBySep = [&](const std::string& prefix) {
+        if (prefix.empty()) return;
+        size_t pos = 0;
+        while ((pos = out.find(prefix, pos)) != std::string::npos)
+        {
+            const size_t after = pos + prefix.size();
+            if (after < out.size() && (out[after] == '/' || out[after] == '\\'))
+            {
+                size_t endPos = after;
+                while (endPos < out.size() && (out[endPos] == '/' || out[endPos] == '\\'))
+                {
+                    ++endPos;
+                }
+                out.erase(pos, endPos - pos);
+            }
+            else
+            {
+                pos = after;
+            }
+        }
+    };
+
+    // 1. Direct matches against raw pluginMainDir, canonical pluginMainDir, and relative Resources/plugins/FlyWithLua/
+    erasePrefixFollowedBySep(rawMain);
+    if (!canonMain.empty() && canonMain != rawMain)
+    {
+        erasePrefixFollowedBySep(canonMain);
+    }
+    // Also handle backslash-normalized variants (Windows or mixed separators)
+    auto toBackslash = [](std::string s) {
+        std::replace(s.begin(), s.end(), '/', '\\');
+        return s;
+    };
+    const std::string rawMainBs = toBackslash(rawMain);
+    if (rawMainBs != rawMain) erasePrefixFollowedBySep(rawMainBs);
+    if (!canonMain.empty())
+    {
+        const std::string canonMainBs = toBackslash(canonMain);
+        if (canonMainBs != canonMain && canonMainBs != rawMainBs) erasePrefixFollowedBySep(canonMainBs);
+    }
+    erasePrefixFollowedBySep("Resources/plugins/FlyWithLua");
+    erasePrefixFollowedBySep("Resources\\plugins\\FlyWithLua");
+
+    // 2. LuaJIT short_src truncation (e.g. "...sources/plugins/FlyWithLua/Scripts/foo.lua:42:")
+    {
+        size_t searchPos = 0;
+        while ((searchPos = out.find("...", searchPos)) != std::string::npos)
+        {
+            const size_t lineEnd = out.find_first_of("\r\n", searchPos);
+            const size_t limit = (lineEnd == std::string::npos) ? out.size() : lineEnd;
+            const size_t hitFwd = out.find("/FlyWithLua/", searchPos);
+            const size_t hitBak = out.find("\\FlyWithLua\\", searchPos);
+            size_t hit = std::min(hitFwd, hitBak);
+            if (hit != std::string::npos && hit < limit)
+            {
+                // Make sure we didn't span across quotes or unrelated colon-space separators
+                const std::string between = out.substr(searchPos + 3, hit - (searchPos + 3));
+                if (between.find('"') == std::string::npos && between.find(": ") == std::string::npos)
+                {
+                    size_t endPos = hit + 12; // len("/FlyWithLua/")
+                    while (endPos < out.size() && (out[endPos] == '/' || out[endPos] == '\\'))
+                    {
+                        ++endPos;
+                    }
+                    out.erase(searchPos, endPos - searchPos);
+                    continue;
+                }
+            }
+            searchPos += 3;
+        }
+    }
+
+    // 3. Symlink-alias fallback: any absolute path ending in "/FlyWithLua/" whose canonical path
+    //    resolves to the current plugin's canonical working directory (e.g. /Users/brat/xp12/...).
+    if (!canonMainPath.empty())
+    {
+        size_t searchPos = 0;
+        while (searchPos < out.size())
+        {
+            const size_t hitFwd = out.find("/FlyWithLua/", searchPos);
+            const size_t hitBak = out.find("\\FlyWithLua\\", searchPos);
+            const size_t hit = std::min(hitFwd, hitBak);
+            if (hit == std::string::npos) break;
+
+            const size_t dirEnd = hit + 11; // right after "FlyWithLua"
+            size_t afterSep = dirEnd;
+            while (afterSep < out.size() && (out[afterSep] == '/' || out[afterSep] == '\\'))
+            {
+                ++afterSep;
+            }
+
+            // Scan backwards on the same line for candidate absolute path starts ('/' or "X:\")
+            size_t lineStart = out.rfind('\n', hit);
+            lineStart = (lineStart == std::string::npos) ? 0 : (lineStart + 1);
+            bool erased = false;
+            for (size_t i = lineStart; i < hit; ++i)
+            {
+                const bool isUnixStart =
+                    (out[i] == '/') &&
+                    (i == lineStart || out[i - 1] == ' ' || out[i - 1] == '\t' || out[i - 1] == ':' ||
+                     out[i - 1] == '"' || out[i - 1] == '\'' || out[i - 1] == '(' || out[i - 1] == '[' || out[i - 1] == '=');
+                const bool isWinStart =
+                    (i + 2 < hit) && std::isalpha(static_cast<unsigned char>(out[i])) &&
+                    out[i + 1] == ':' && (out[i + 2] == '/' || out[i + 2] == '\\') &&
+                    (i == lineStart || out[i - 1] == ' ' || out[i - 1] == '\t' ||
+                     out[i - 1] == '"' || out[i - 1] == '\'' || out[i - 1] == '(' || out[i - 1] == '[' || out[i - 1] == '=');
+                if (!isUnixStart && !isWinStart) continue;
+
+                const std::string cand = out.substr(i, dirEnd - i);
+                std::error_code ecCand;
+                const std::filesystem::path canonCand = std::filesystem::weakly_canonical(std::filesystem::path(cand), ecCand);
+                if (!ecCand && canonCand == canonMainPath)
+                {
+                    out.erase(i, afterSep - i);
+                    searchPos = i;
+                    erased = true;
+                    break;
+                }
+            }
+            if (!erased)
+            {
+                searchPos = afterSep;
+            }
+        }
+    }
+
+    return out;
+}
+
 /*  Snagar -- for debug */
 /*  extended with logType by Tedii */
 void logMsg(ELogType logType, std::string message)
@@ -10775,8 +11506,9 @@ void logMsg(ELogType logType, std::string message)
     // directly during an active Lua call on the X-Plane main thread, append the calling
     // Lua script name and line number so Log.txt and Developer Console pinpoint the
     // exact line without changing return/quarantine semantics.
-    if (message.rfind("FlyWithLua Error:", 0) == 0 ||
-        message.rfind("FlyWithLua Warning:", 0) == 0)
+    const bool isErrOrWarn = (message.rfind("FlyWithLua Error:", 0) == 0 ||
+                              message.rfind("FlyWithLua Warning:", 0) == 0);
+    if (isErrOrWarn)
     {
         const std::string finalLoc = GetCurrentLuaCallSite();
         if (!finalLoc.empty() && message.find(finalLoc) == std::string::npos)

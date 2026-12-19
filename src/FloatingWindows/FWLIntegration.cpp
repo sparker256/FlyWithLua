@@ -717,6 +717,56 @@ void RegisterManagedFloatingWindow(const std::shared_ptr<FloatingWindow>& wnd) {
     }
 }
 
+void CountScriptWindows(const std::string& ownerKey, int& outVisible, int& outTotal) {
+    outVisible = 0;
+    outTotal = 0;
+    if (ownerKey.empty()) return;
+    for (const auto& wnd : floatingWindows) {
+        if (!wnd || wnd->getOwnerScriptKey() != ownerKey) continue;
+        ++outTotal;
+        if (wnd->isVisible()) {
+            ++outVisible;
+        }
+    }
+}
+
+bool FocusScriptWindows(const std::string& ownerKey) {
+    if (ownerKey.empty()) return false;
+    std::vector<std::shared_ptr<FloatingWindow>> matches;
+    for (const auto& wnd : floatingWindows) {
+        if (wnd && wnd->getOwnerScriptKey() == ownerKey) {
+            matches.push_back(wnd);
+        }
+    }
+    if (matches.empty()) return false;
+    for (const auto& wnd : matches) {
+        if (!wnd->isVisible()) {
+            wnd->setVisible(true);
+        }
+        wnd->bringToFront();
+        wnd->moveFromOrToVR();
+    }
+    return true;
+}
+
+bool CloseScriptWindows(const std::string& ownerKey) {
+    if (ownerKey.empty()) return false;
+    std::vector<std::shared_ptr<FloatingWindow>> matches;
+    for (const auto& wnd : floatingWindows) {
+        if (wnd && wnd->getOwnerScriptKey() == ownerKey && wnd->isVisible()) {
+            matches.push_back(wnd);
+        }
+    }
+    if (matches.empty()) return false;
+    for (const auto& wnd : matches) {
+        if (auto* lgWnd = dynamic_cast<FWLLuiGeeWindow*>(wnd.get())) {
+            lgWnd->flushPrefs();
+        }
+        wnd->setVisible(false);
+    }
+    return true;
+}
+
 ImTextureID loadImage(const std::string& fileName) {
     int imgWidth, imgHeight, nComps;
     // Always force 4-channel RGBA
@@ -776,6 +826,7 @@ int LuaCreateFloatingWindow(lua_State *L) {
         } else {
             wnd = std::make_shared<LegacyFloatingWindow>(width, height, decoration);
         }
+        wnd->setOwnerScriptKey(flywithlua::ResolveScriptOwnerKeyForLua(L));
         floatingWindows.push_back(wnd);
         lua_pushlightuserdata(L, wnd.get());
         return 1;

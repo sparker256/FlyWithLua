@@ -27,6 +27,9 @@ bool FindAndQuarantine (lua_State *L);
 FloatingWindow* GetValidFloatingWindow(void* ptr);
 void RegisterManagedFloatingWindow(const std::shared_ptr<FloatingWindow>& wnd);
 float GetActiveLuaChromeTopRightInset();
+void CountScriptWindows(const std::string& ownerKey, int& outVisible, int& outTotal);
+bool FocusScriptWindows(const std::string& ownerKey);
+bool CloseScriptWindows(const std::string& ownerKey);
 
 // Built-in native C++ documentation window(s) owned by FlyWithLua itself
 void OpenBuiltInReferenceManual();
