@@ -1126,6 +1126,36 @@ void load_wave(const char* file_name, OpenALSoundsStructure* sound)
 static ALCdevice * my_device = nullptr;            // We make our own device and context to play sound through.
 static ALCcontext* my_context = nullptr;
 
+// RAII OpenAL context switcher: makes FlyWithLua's private my_context current for the scope
+// and unconditionally restores the previous context (including nullptr) on exit so FlyWithLua
+// never issues al* calls against another plugin's (XPRealistic, SASL, REP, etc.) OpenAL context.
+struct ScopedALContext
+{
+    ALCcontext* old = nullptr;
+    bool        switched = false;
+
+    ScopedALContext()
+        : old(alcGetCurrentContext())
+    {
+        if (my_context != nullptr && old != my_context)
+        {
+            alcMakeContextCurrent(my_context);
+            switched = true;
+        }
+    }
+
+    ~ScopedALContext()
+    {
+        if (switched)
+        {
+            alcMakeContextCurrent(old);
+        }
+    }
+
+    ScopedALContext(const ScopedALContext&) = delete;
+    ScopedALContext& operator=(const ScopedALContext&) = delete;
+};
+
 
 // This is a stupid logging error function...useful for debugging, but not good error checking.
 #define CHECK_ERR() __CHECK_ERR(__FILE__,__LINE__)
@@ -1166,13 +1196,8 @@ static int ConvertPath(const char * inPath, char * outPath, int outPathMaxLen) {
 
 void init_openal_sound()
 {
-
-    CHECK_ERR();
-
-    // We have to save the old context and restore it later, so that we don't interfere with X-Plane
-    // and other plugins.
-
-    ALCcontext* old_context = alcGetCurrentContext();
+    // We have to save the old context and restore it later (even if nullptr), so that we don't
+    // interfere with X-Plane or other OpenAL plugins.
     my_device = alcOpenDevice(nullptr);
     if (nullptr == my_device)
     {
@@ -1180,22 +1205,17 @@ void init_openal_sound()
         return;
     }
     my_context = alcCreateContext(my_device, nullptr);
-    if(nullptr == my_context)
+    if (nullptr == my_context)
     {
-        if(old_context)
-        {
-            alcMakeContextCurrent(old_context);
-        }
         alcCloseDevice(my_device);
         my_device = nullptr;
-        XPLMDebugString("FlyWithLua Error: Could not create a context");
-        // return 0;
+        XPLMDebugString("FlyWithLua Error: Could not create a context\n");
         return;
     }
 
-    alcMakeContextCurrent(my_context);
+    ScopedALContext alScope;
 
-    ALfloat	zero[3] = { 0 } ;
+    ALfloat zero[3] = { 0 };
 
     OpenALSounds.emplace_back(); // Make space to store information about the sound.
     OpenALSoundsStructure* sound = &OpenALSounds.back();
@@ -1207,7 +1227,7 @@ void init_openal_sound()
     // We expect that the OpenALSounds array has already been expanded to accomodate the new sound.
     alGenBuffers(1, &(sound->buffer));
 
-    // Basic initializtion code to play a sound: specify the buffer the source is playing, as well as some
+    // Basic initialization code to play a sound: specify the buffer the source is playing, as well as some
     // sound parameters. This doesn't play the sound - it's just one-time initialization.
     alSourcei(sound->source, AL_BUFFER, sound->buffer);
     alSourcef(sound->source, AL_PITCH, 1.0f);
@@ -1216,14 +1236,6 @@ void init_openal_sound()
     alSourcefv(sound->source, AL_POSITION, zero);
     alSourcefv(sound->source, AL_VELOCITY, zero);
     CHECK_ERR();
-
-    if(old_context)
-    {
-        alcMakeContextCurrent(old_context);
-    }
-
-    // Load a sound file to initalize
-    // ALuint loadedBuffer = loadWave("./Resources/sounds/alert/10ft.wav", 1);
 
     return;
 }
@@ -7410,8 +7422,15 @@ static int LuaLoadWAVFile(lua_State* L)
     }
     char FileNameToLoad[NORMALSTRING];
     strncpy(FileNameToLoad, lua_tostring(L, 1), sizeof(FileNameToLoad));
+    FileNameToLoad[sizeof(FileNameToLoad) - 1] = '\0';
 
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: OpenAL context is not initialized; cannot load WAV file.");
+        return 0;
+    }
+
+    ScopedALContext alScope;
     OpenALSounds.emplace_back(); // Make space to store information about the sound.
     OpenALSoundsStructure* sound = &OpenALSounds.back();
 
@@ -7456,7 +7475,6 @@ static int LuaLoadWAVFile(lua_State* L)
 
     // give back to source number
     lua_pushnumber(FWLLua, OpenALSounds.size() - 1);
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 1;
 }
 
@@ -7477,9 +7495,9 @@ static int LuaPlaySound(lua_State* L)
         LuaIsRunning = false;
         return 0;
     }
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr) return 0;
+    ScopedALContext alScope;
     alSourcePlay(OpenALSounds[SourceNo].source);
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7500,9 +7518,9 @@ static int LuaStopSound(lua_State* L)
         LuaIsRunning = false;
         return 0;
     }
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr) return 0;
+    ScopedALContext alScope;
     alSourceStop(OpenALSounds[SourceNo].source);
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7523,9 +7541,9 @@ static int LuaRewindSound(lua_State* L)
         LuaIsRunning = false;
         return 0;
     }
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr) return 0;
+    ScopedALContext alScope;
     alSourceRewind(OpenALSounds[SourceNo].source);
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7546,9 +7564,9 @@ static int LuaPauseSound(lua_State* L)
         LuaIsRunning = false;
         return 0;
     }
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr) return 0;
+    ScopedALContext alScope;
     alSourcePause(OpenALSounds[SourceNo].source);
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7575,7 +7593,8 @@ static int LuaLetSoundLoop(lua_State* L)
         LuaIsRunning = false;
         return 0;
     }
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr) return 0;
+    ScopedALContext alScope;
     bool LoopOrNot;
     LoopOrNot = static_cast<bool>(lua_toboolean(L, 2));
     if (LoopOrNot)
@@ -7587,7 +7606,6 @@ static int LuaLetSoundLoop(lua_State* L)
         alSourcei(OpenALSounds[SourceNo].source, AL_LOOPING, 0);
         OpenALSounds[SourceNo].loop = false;
     }
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7618,10 +7636,10 @@ static int LuaSetSoundPitch(lua_State* L)
     PitchToSet = static_cast<float>(lua_tonumber(L, 2));
     if (PitchToSet > 0)
     {
-        ALCcontext* old_context = alcGetCurrentContext();
+        if (my_context == nullptr) return 0;
+        ScopedALContext alScope;
         alSourcef(OpenALSounds[SourceNo].source, AL_PITCH, PitchToSet);
         OpenALSounds[SourceNo].pitch = PitchToSet;
-        if(old_context) { alcMakeContextCurrent(old_context); }
     } else
     {
         logMsg(logToDevCon, "FlyWithLua Error: Float value to set the sound pitch must be greater than zero.");
@@ -7657,10 +7675,10 @@ static int LuaSetSoundGain(lua_State* L)
     GainToSet = static_cast<float>(lua_tonumber(L, 2));
     if (GainToSet > 0)
     {
-        ALCcontext* old_context = alcGetCurrentContext();
+        if (my_context == nullptr) return 0;
+        ScopedALContext alScope;
         alSourcef(OpenALSounds[SourceNo].source, AL_GAIN, GainToSet);
         OpenALSounds[SourceNo].gain = GainToSet;
-        if(old_context) { alcMakeContextCurrent(old_context); }
     } else
     {
         logMsg(logToDevCon, "FlyWithLua Error: Float value to set the sound gain must be greater than zero.");
@@ -7672,14 +7690,16 @@ static int LuaSetSoundGain(lua_State* L)
 static int LuaUnloadAllSounds(lua_State* L)
 {
     // release memory for OpenAL buffers
-    ALCcontext* old_context = alcGetCurrentContext();
-    for (const OpenALSoundsStructure & sound: OpenALSounds)
+    if (my_context != nullptr)
     {
-        alDeleteSources(1, &sound.source);
-        alDeleteBuffers(1, &sound.buffer);
+        ScopedALContext alScope;
+        for (const OpenALSoundsStructure & sound: OpenALSounds)
+        {
+            alDeleteSources(1, &sound.source);
+            alDeleteBuffers(1, &sound.buffer);
+        }
     }
     OpenALSounds.clear();
-    if(old_context) { alcMakeContextCurrent(old_context); }
     return 0;
 }
 
@@ -7708,8 +7728,15 @@ static int LuaReplaceWAVFile(lua_State* L)
     }
     char FileNameToLoad[NORMALSTRING];
     strncpy(FileNameToLoad, lua_tostring(L, 2), sizeof(FileNameToLoad));
+    FileNameToLoad[sizeof(FileNameToLoad) - 1] = '\0';
 
-    ALCcontext* old_context = alcGetCurrentContext();
+    if (my_context == nullptr)
+    {
+        logMsg(logToDevCon, "FlyWithLua Error: OpenAL context is not initialized; cannot replace WAV file.");
+        return 0;
+    }
+
+    ScopedALContext alScope;
     OpenALSoundsStructure* sound = &OpenALSounds[SourceNo];
 
     // free memory
@@ -7737,7 +7764,6 @@ static int LuaReplaceWAVFile(lua_State* L)
     alSourcefv(sound->source, AL_POSITION, zero);
     alSourcefv(sound->source, AL_VELOCITY, zero);
     CHECK_ERR();
-    if(old_context) { alcMakeContextCurrent(old_context); }
 
     return 0;
 }
@@ -9257,11 +9283,15 @@ void ResetLuaEngine()
     }
     CommandTableLastElement = -1;
 
-    // release memory for OpenAL buffers
-    for (const OpenALSoundsStructure & sound: OpenALSounds)
+    // release memory for OpenAL buffers (strictly inside FlyWithLua's private OpenAL context)
+    if (my_context != nullptr)
     {
-        alDeleteSources(1, &sound.source);
-        alDeleteBuffers(1, &sound.buffer);
+        ScopedALContext alScope;
+        for (const OpenALSoundsStructure & sound: OpenALSounds)
+        {
+            alDeleteSources(1, &sound.source);
+            alDeleteBuffers(1, &sound.buffer);
+        }
     }
     OpenALSounds.clear();
 
@@ -10259,10 +10289,29 @@ PLUGIN_API void XPluginStop(void)
     // cleanup sound system
     if (my_context)
     {
+        if (!OpenALSounds.empty())
+        {
+            ScopedALContext alScope;
+            for (const OpenALSoundsStructure & sound: OpenALSounds)
+            {
+                alDeleteSources(1, &sound.source);
+                alDeleteBuffers(1, &sound.buffer);
+            }
+            OpenALSounds.clear();
+        }
         printf("0x%08x: deleting my context %p\n", XPLMGetMyID(), my_context);
+        if (alcGetCurrentContext() == my_context)
+        {
+            alcMakeContextCurrent(nullptr);
+        }
         alcDestroyContext(my_context);
+        my_context = nullptr;
     }
-    if (my_device) alcCloseDevice(my_device);
+    if (my_device)
+    {
+        alcCloseDevice(my_device);
+        my_device = nullptr;
+    }
 }
 
 
