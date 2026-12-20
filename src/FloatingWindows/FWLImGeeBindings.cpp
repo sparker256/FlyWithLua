@@ -9,6 +9,7 @@
 #include "imgui_internal.h"
 #include "contrib.h"
 #include "contrib/imgee_demo.h"
+#include "sample-code/fonts/IconsFontAwesome5.h"
 
 #include <string>
 #include <vector>
@@ -512,6 +513,13 @@ void UpdateImGeeMarkdownFonts() {
 
     auto& tt_cfg = GetFWLTooltipConfig();
     tt_cfg.font = regular;
+
+    // Configure global ImGee pulldown caret defaults to merged FontAwesome 5 solid carets
+    // (honored globally across SelectPulldown -- and MenuStrip once upstream supports it;
+    // Lua scripts can still override at runtime via imgui.SetDefaultPulldownCaret()).
+    if (ImGui::GetDefaultPulldownCaretDown() == nullptr && ImGui::GetDefaultPulldownCaretUp() == nullptr) {
+        ImGui::SetDefaultPulldownCaret(ICON_FA_CARET_DOWN, ICON_FA_CARET_UP);
+    }
 }
 
 static inline bool HasActiveImGuiDrawWindow() {
