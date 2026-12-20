@@ -113,6 +113,11 @@ enum class ScriptOrigin {
     ManualRun = 3
 };
 
+struct ScriptCommandInfo {
+    std::string name;
+    std::string description;
+};
+
 struct LoadedScriptSummary {
     std::string key;
     std::string fullPath;
@@ -121,6 +126,7 @@ struct LoadedScriptSummary {
     int loadOrder = 0;
     std::vector<std::string> macros;
     std::vector<std::string> commands;
+    std::vector<ScriptCommandInfo> commandInfos;
     int openActionMacroIndex = -1; // Switch macro or unambiguous single macro index (-1 if none)
     bool openActionIsSwitch = false;
     bool openActionChecked = false;
@@ -148,6 +154,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries();
 std::vector<SkippedScriptSummary> GetSessionSkippedScripts();
 ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* outMacroName = nullptr);
 bool CloseScriptWindowsByKey(const std::string& key);
+bool ExecuteRegisteredCommandOnce(const std::string& commandName);
 void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,
                                bool openIfLazy = false);

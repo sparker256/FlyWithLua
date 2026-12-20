@@ -601,6 +601,7 @@ struct LoadedScriptRecord
     int                      loadOrder = 0;
     std::vector<std::string> macros;
     std::vector<std::string> commands;
+    std::vector<ScriptCommandInfo> commandInfos;
 };
 
 static std::unordered_map<std::string, LoadedScriptRecord> s_LoadedScripts;
@@ -815,6 +816,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.loadOrder = rec.loadOrder;
         s.macros = rec.macros;
         s.commands = rec.commands;
+        s.commandInfos = rec.commandInfos;
         s.openActionMacroIndex = FindOpenActionMacroForScript(key, s.openActionIsSwitch, s.openActionChecked);
         flwnd::CountScriptWindows(key, s.visibleWindowCount, s.totalWindowCount);
         out.push_back(std::move(s));
@@ -3639,6 +3641,27 @@ bool CloseScriptWindowsByKey(const std::string& key)
         closedAny = true;
     }
     return closedAny;
+}
+
+bool ExecuteRegisteredCommandOnce(const std::string& commandName)
+{
+    if (commandName.empty()) return false;
+    XPLMCommandRef ref = nullptr;
+    for (int i = 0; i <= CommandTableLastElement; ++i)
+    {
+        if (CommandTable[i].Name == commandName && CommandTable[i].Reference != nullptr)
+        {
+            ref = CommandTable[i].Reference;
+            break;
+        }
+    }
+    if (ref == nullptr)
+    {
+        ref = XPLMFindCommand(commandName.c_str());
+    }
+    if (ref == nullptr) return false;
+    XPLMCommandOnce(ref);
+    return true;
 }
 
 static bool IsLuaBoundaryChar(char c)
@@ -8402,6 +8425,7 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         if (!c.empty() && std::find(rec.commands.begin(), rec.commands.end(), c) == rec.commands.end())
         {
             rec.commands.push_back(c);
+            rec.commandInfos.push_back({c, CommandTable[i].Description});
         }
     }
 

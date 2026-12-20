@@ -9,6 +9,7 @@
 #include "ImgWindow.h"
 #include "contrib/imgee.h"
 #include "contrib/DynaXPLM/dyna_XPLMDataAccess.h"
+#include "sample-code/fonts/IconsFontAwesome5.h"
 #include "imgui_internal.h"
 
 #include <XPLMDataAccess.h>
@@ -738,6 +739,7 @@ enum class PendingScriptAction {
     None = 0,
     OpenOrFocus,
     CloseWindows,
+    RunCommand,
     ApplySessionChanges,
     SkipAndReload,
     UnskipAndLoad,
@@ -1795,43 +1797,30 @@ protected:
 
         const ImVec2 hostWinPos = ImGui::GetWindowPos();
         const ImVec2 hostWinSize = ImGui::GetWindowSize();
-        auto drawDropdownCaret = [](const ImVec2& bMin, const ImVec2& bMax, bool hovered, bool isOpen) {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            const float cx = bMax.x - 9.0f;
-            const float cy = 0.5f * (bMin.y + bMax.y) + 0.5f;
-            const ImU32 caretCol = (hovered || isOpen) ? IM_COL32(255, 255, 255, 255) : IM_COL32(220, 226, 234, 210);
-            if (isOpen) {
-                dl->AddTriangleFilled(ImVec2(cx - 3.5f, cy + 2.0f),
-                                      ImVec2(cx + 3.5f, cy + 2.0f),
-                                      ImVec2(cx, cy - 2.5f),
-                                      caretCol);
-            } else {
-                dl->AddTriangleFilled(ImVec2(cx - 3.5f, cy - 2.0f),
-                                      ImVec2(cx + 3.5f, cy - 2.0f),
-                                      ImVec2(cx, cy + 2.5f),
-                                      caretCol);
-            }
-        };
+        ImVec4 solidPopupBg = ImGui::GetStyleColorVec4(ImGuiCol_PopupBg);
+        solidPopupBg.w = 1.0f;
+        const ImVec4 activePopupBorder(0.45f, 0.68f, 0.94f, 0.92f);
 
         // Unified Quarantine control button + popup (replaces separate "No Quarantine" + "Unquarantine")
         {
             const bool qtPopupOpen = ImGui::IsPopupOpen("##DevConQuarantinePopup");
             const bool noQuarantine = (flywithlua::developer_mode != 0);
             const size_t qtCount = gQuarantinedFiles.size();
-            char qtBtnLabel[64];
+            const char* qtCaret = qtPopupOpen ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
+            char qtBtnLabel[80];
             int qtPushedCols = 0;
             if (qtCount > 0) {
-                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine (%zu)   ##QtMenuBtn", qtCount);
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine (%zu) %s##QtMenuBtn", qtCount, qtCaret);
             } else if (noQuarantine) {
-                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: Off   ##QtMenuBtn");
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: Off %s##QtMenuBtn", qtCaret);
             } else {
-                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: On   ##QtMenuBtn");
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: On %s##QtMenuBtn", qtCaret);
             }
 
             if (qtPopupOpen) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.92f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 0.98f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.48f, 0.74f, 1.0f, 0.90f));
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.96f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
                 qtPushedCols = 3;
             } else if (qtCount > 0) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.42f, 0.08f, 1.0f));
@@ -1849,8 +1838,6 @@ protected:
             }
             const ImVec2 qtBtnMin = ImGui::GetItemRectMin();
             const ImVec2 qtBtnMax = ImGui::GetItemRectMax();
-            const bool qtBtnHov = ImGui::IsItemHovered();
-            drawDropdownCaret(qtBtnMin, qtBtnMax, qtBtnHov, qtPopupOpen);
             if (qtPushedCols > 0) {
                 ImGui::PopStyleColor(qtPushedCols);
             }
@@ -1875,7 +1862,10 @@ protected:
                 ImGui::TimedTooltip::TextMD("%s", tip.str().c_str());
             }
 
-            ImGui::SetNextWindowPos(ImVec2(qtBtnMin.x, qtBtnMax.y + 1.0f), ImGuiCond_Appearing);
+            ImGui::SetNextWindowPos(ImVec2(qtBtnMin.x, qtBtnMax.y - 1.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowBgAlpha(1.0f);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, solidPopupBg);
+            ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
             if (ImGui::BeginPopup("##DevConQuarantinePopup")) {
                 if (ImGui::IsWindowAppearing()) {
                     ImGui::TimedTooltip::ClearActiveTooltip();
@@ -1935,6 +1925,7 @@ protected:
                 if (smallFont) ImGui::PopFont();
                 ImGui::EndPopup();
             }
+            ImGui::PopStyleColor(2);
         }
 
         // Run File... dropdown button (opens ImGee's modal file picker in Scripts (disabled)/, Scripts/, etc.)
@@ -1942,17 +1933,18 @@ protected:
             const bool rfPopupOpen = ImGui::IsPopupOpen("##DevConRunFilePopup");
             ImGui::SameLine();
             if (rfPopupOpen) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.92f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 0.98f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.48f, 0.74f, 1.0f, 0.90f));
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.96f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
             }
-            if (ImGui::ButtonLink("Run File   ##RunFileMenuBtn")) {
+            char rfBtnLabel[48];
+            std::snprintf(rfBtnLabel, sizeof(rfBtnLabel), "Run File %s##RunFileMenuBtn",
+                          rfPopupOpen ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN);
+            if (ImGui::ButtonLink(rfBtnLabel)) {
                 ImGui::OpenPopup("##DevConRunFilePopup");
             }
             const ImVec2 rfBtnMin = ImGui::GetItemRectMin();
             const ImVec2 rfBtnMax = ImGui::GetItemRectMax();
-            const bool rfBtnHov = ImGui::IsItemHovered();
-            drawDropdownCaret(rfBtnMin, rfBtnMax, rfBtnHov, rfPopupOpen);
             if (rfPopupOpen) {
                 ImGui::PopStyleColor(3);
             }
@@ -1961,7 +1953,10 @@ protected:
                 "Browse and run any `.lua` or `.fwl` script directly inside the running Lua VM.\n\n"
                 "If the script is lazy (registers a macro) or already loaded, **Run File** automatically opens or brings its window to front!");
 
-            ImGui::SetNextWindowPos(ImVec2(rfBtnMin.x, rfBtnMax.y + 1.0f), ImGuiCond_Appearing);
+            ImGui::SetNextWindowPos(ImVec2(rfBtnMin.x, rfBtnMax.y - 1.0f), ImGuiCond_Always);
+            ImGui::SetNextWindowBgAlpha(1.0f);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, solidPopupBg);
+            ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
             if (ImGui::BeginPopup("##DevConRunFilePopup")) {
                 if (ImGui::IsWindowAppearing()) {
                     ImGui::TimedTooltip::ClearActiveTooltip();
@@ -2033,9 +2028,10 @@ protected:
                 if (smallFont) ImGui::PopFont();
                 ImGui::EndPopup();
             }
+            ImGui::PopStyleColor(2);
         }
 
-        // Loaded Scripts dropdown button + collapsible popover (Open/Focus, Close Window, Batch Skip & Load)
+        // Loaded Scripts dropdown button + collapsible popover (Open/Focus, Close Window, Run Command, Batch Skip & Load)
         ImVec2 row1LastBtnMin(0.0f, 0.0f);
         ImVec2 row1LastBtnMax(0.0f, 0.0f);
         {
@@ -2060,18 +2056,21 @@ protected:
             const size_t skippedCount = skippedList.size();
 
             ImGui::SameLine();
-            char scBtnLabel[64];
+            const char* scCaret = scPopupOpen ? ICON_FA_CARET_UP : ICON_FA_CARET_DOWN;
+            char scBtnLabel[80];
             if (skippedCount > 0) {
-                std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu/-%zu)   ##ScriptsMenuBtn", userScriptCount, skippedCount);
+                std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu/-%zu) %s##ScriptsMenuBtn",
+                              userScriptCount, skippedCount, scCaret);
             } else {
-                std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu)   ##ScriptsMenuBtn", userScriptCount);
+                std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu) %s##ScriptsMenuBtn",
+                              userScriptCount, scCaret);
             }
 
             int scPushedCols = 0;
             if (scPopupOpen) {
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.92f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 0.98f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.48f, 0.74f, 1.0f, 0.90f));
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.20f, 0.40f, 0.64f, 0.96f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.26f, 0.50f, 0.78f, 1.00f));
+                ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
                 scPushedCols = 3;
             } else if (skippedCount > 0) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.58f));
@@ -2086,8 +2085,6 @@ protected:
             const ImVec2 scBtnMax = ImGui::GetItemRectMax();
             row1LastBtnMin = scBtnMin;
             row1LastBtnMax = scBtnMax;
-            const bool scBtnHov = ImGui::IsItemHovered();
-            drawDropdownCaret(scBtnMin, scBtnMax, scBtnHov, scPopupOpen);
             if (scPushedCols > 0) {
                 ImGui::PopStyleColor(scPushedCols);
             }
@@ -2100,55 +2097,141 @@ protected:
                 if (skippedCount > 0) {
                     tip << "  <badge=warning>" << skippedCount << " skipped</badge>";
                 }
-                tip << "\n\nClick to inspect loaded scripts, **Open / Focus** or **Close** their windows, or check/uncheck scripts to batch **Apply & Reload** (or **Load** skipped scripts in-place without reloading).";
+                tip << "\n\nClick to inspect loaded scripts, **Open / Focus / Close** their windows, **Run** script commands, or check/uncheck scripts to batch **Apply & Reload** (or **Load** skipped scripts in-place).";
                 ImGui::TimedTooltip::TextMD("%s", tip.str().c_str());
             }
 
-            // Compute tight natural width & dynamic available height inside the Console window
-            // so the popover never clips off the bottom on resize and never wastes vertical space.
+            // Build concise single-line subtitle for each script (macro name or command description)
+            auto getInlineSubtitle = [](const flywithlua::LoadedScriptSummary& s) -> std::string {
+                if (s.macros.size() == 1) {
+                    return s.macros[0];
+                }
+                if (s.macros.size() > 1) {
+                    return s.macros[0] + " (+" + std::to_string(s.macros.size() - 1) + ")";
+                }
+                if (s.commandInfos.size() == 1) {
+                    return !s.commandInfos[0].description.empty()
+                               ? s.commandInfos[0].description
+                               : s.commandInfos[0].name;
+                }
+                if (s.commandInfos.size() > 1) {
+                    return std::to_string(s.commandInfos.size()) + " commands";
+                }
+                if (s.commands.size() == 1) {
+                    return s.commands[0];
+                }
+                if (s.commands.size() > 1) {
+                    return std::to_string(s.commands.size()) + " commands";
+                }
+                return {};
+            };
+
+            auto ellipsizeToWidth = [](const std::string& text, float maxW) -> std::string {
+                if (text.empty() || maxW <= 12.0f) return {};
+                if (ImGui::CalcTextSize(text.c_str()).x <= maxW) return text;
+                static const char* kEllipsis = "...";
+                const float ellW = ImGui::CalcTextSize(kEllipsis).x;
+                if (ellW >= maxW) return kEllipsis;
+                const float budget = maxW - ellW;
+                size_t cut = text.size();
+                while (cut > 0) {
+                    --cut;
+                    while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) {
+                        --cut;
+                    }
+                    if (ImGui::CalcTextSize(text.c_str(), text.c_str() + cut).x <= budget) {
+                        break;
+                    }
+                }
+                while (cut > 0 && text[cut - 1] == ' ') --cut;
+                return text.substr(0, cut) + kEllipsis;
+            };
+
+            // Compute tight natural width & dynamic available height inside the Console window,
+            // stopping cleanly above the bottom lua> REPL chrome bar whenever vertical space permits.
             const float hostLeft   = hostWinPos.x + 8.0f;
             const float hostRight  = hostWinPos.x + hostWinSize.x - 8.0f;
-            const float hostBottom = hostWinPos.y + hostWinSize.y - 8.0f;
+            const float popY       = scBtnMax.y - 1.0f; // Overlap button bottom border by 1px for seamless tab join
+            float hostBottom       = hostWinPos.y + hostWinSize.y - 8.0f;
+            if (mShowRepl && mLastReplRectMin.y > popY + 120.0f) {
+                hostBottom = std::min(hostBottom, mLastReplRectMin.y - 10.0f);
+            }
+            const float availTotalH = std::max(120.0f, hostBottom - popY);
+            const float maxAllowedW = std::max(320.0f, hostRight - hostLeft);
 
-            float maxLabelPx = 220.0f;
+            float maxNamePx = 150.0f;
+            float maxDescPx = 0.0f;
+            bool anyFocusAndClose = false;
+            bool anyHasAction = false;
+            bool anyHasCmdsMenu = false;
             if (smallFont) ImGui::PushFont(smallFont);
             for (const auto& s : loadedAll) {
-                if (s.origin == flywithlua::ScriptOrigin::Internal && !mSecInternalsOpen) continue;
-                const float w = ImGui::CalcTextSize(s.displayName.c_str()).x + (s.visibleWindowCount > 0 ? 44.0f : 0.0f);
-                if (w > maxLabelPx) maxLabelPx = w;
-                if (s.macros.size() == 1) {
-                    const float mw = ImGui::CalcTextSize(s.macros[0].c_str()).x + 24.0f;
-                    if (mw > maxLabelPx) maxLabelPx = mw;
+                const bool secOpen =
+                    (s.origin == flywithlua::ScriptOrigin::SubfolderAddon && mSecAddonsOpen) ||
+                    (s.origin == flywithlua::ScriptOrigin::UserScript && mSecScriptsOpen) ||
+                    (s.origin == flywithlua::ScriptOrigin::ManualRun && mSecManualOpen) ||
+                    (s.origin == flywithlua::ScriptOrigin::Internal && mSecInternalsOpen);
+                if (!secOpen) continue;
+                const bool hasChk = (s.origin != flywithlua::ScriptOrigin::Internal);
+                const float nw = ImGui::CalcTextSize(s.displayName.c_str()).x +
+                                 (hasChk ? 24.0f : 0.0f) +
+                                 (s.visibleWindowCount > 0 ? 40.0f : 0.0f) + 18.0f;
+                if (nw > maxNamePx) maxNamePx = nw;
+
+                const std::string sub = getInlineSubtitle(s);
+                if (!sub.empty()) {
+                    const float dw = ImGui::CalcTextSize(sub.c_str()).x + 12.0f;
+                    if (dw > maxDescPx) maxDescPx = dw;
+                }
+
+                if (s.visibleWindowCount > 0) {
+                    anyFocusAndClose = true;
+                    anyHasAction = true;
+                } else if (s.totalWindowCount > 0 || s.openActionMacroIndex >= 0 || !s.commands.empty()) {
+                    anyHasAction = true;
+                    if (s.totalWindowCount == 0 && s.openActionMacroIndex < 0 && s.commands.size() > 1) {
+                        anyHasCmdsMenu = true;
+                    }
                 }
             }
-            for (const auto& sk : skippedList) {
-                const float w = ImGui::CalcTextSize(sk.displayName.c_str()).x + 48.0f;
-                if (w > maxLabelPx) maxLabelPx = w;
+            float minSkippedNamePx = 0.0f;
+            if (mSecSkippedOpen) {
+                for (const auto& sk : skippedList) {
+                    const float w = ImGui::CalcTextSize(sk.displayName.c_str()).x + 48.0f;
+                    if (w > minSkippedNamePx) minSkippedNamePx = w;
+                }
             }
             if (smallFont) ImGui::PopFont();
 
-            const float actionsColW = 104.0f;
-            const float maxAllowedW = std::max(320.0f, hostRight - hostLeft);
-            const float popW = std::min(maxAllowedW, std::max(350.0f, maxLabelPx + actionsColW + 76.0f));
+            const float actionsColW = anyFocusAndClose ? 98.0f : (anyHasCmdsMenu ? 72.0f : (anyHasAction ? 54.0f : 0.0f));
+            const float nameCapW    = std::min(320.0f, maxAllowedW * 0.54f);
+            const float nameColW    = std::min(maxNamePx, nameCapW);
+            const float descCapW    = std::min(210.0f, std::max(0.0f, maxAllowedW - nameColW - actionsColW - 56.0f));
+            const float descColW    = (maxDescPx > 0.0f) ? std::min(maxDescPx, descCapW) : 0.0f;
+            const float naturalW    = nameColW + (descColW > 0.0f ? (descColW + 10.0f) : 0.0f) + actionsColW + 44.0f;
+            const float skippedMinW = (minSkippedNamePx > 0.0f) ? (minSkippedNamePx + 156.0f) : 0.0f;
+            const float popW        = std::min(maxAllowedW, std::max(340.0f, std::max(naturalW, skippedMinW)));
+
             float popX = scBtnMin.x;
             if (popX + popW > hostRight) {
                 popX = std::max(hostLeft, hostRight - popW);
             }
-            const float popY = scBtnMax.y + 1.0f;
-            const float availTotalH = std::max(120.0f, hostBottom - popY);
 
             ImGui::SetNextWindowPos(ImVec2(popX, popY), ImGuiCond_Always);
             ImGui::SetNextWindowSizeConstraints(ImVec2(popW, 0.0f), ImVec2(popW, availTotalH));
-            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.42f, 0.64f, 0.90f, 0.85f));
+            ImGui::SetNextWindowBgAlpha(1.0f);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, solidPopupBg);
+            ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
             if (ImGui::BeginPopup("##DevConScriptsPopup")) {
                 if (ImGui::IsWindowAppearing()) {
                     ImGui::TimedTooltip::ClearActiveTooltip();
                     mPendingSkipKeys.clear();
                     mPendingEnableKeys.clear();
+                    mPendingScrollToSection.clear();
                 }
 
-                // Prominent bold header (full body size, not tiny smallFont)
+                // Prominent bold header (full body size)
                 if (boldFont) ImGui::PushFont(boldFont);
                 ImGui::TextUnformatted("Loaded Scripts");
                 if (boldFont) ImGui::PopFont();
@@ -2162,57 +2245,106 @@ protected:
                 }
                 ImGui::Separator();
 
-                // Estimate full content height so we show ALL rows when there is room,
-                // and smoothly clamp inside availTotalH when the Console window is shrunk.
+                // Estimate exact single-line content height so we fit cleanly when there is room
+                // and scroll smoothly inside availTotalH when the Console window is shrunk.
                 const bool hasPendingBatch = (!mPendingSkipKeys.empty() || !mPendingEnableKeys.empty());
                 const float headerAndPadH = 44.0f + (hasPendingBatch ? 36.0f : 0.0f);
                 const float maxScrollH = std::max(64.0f, availTotalH - headerAndPadH);
+                const float secHdrEstH = 34.0f;
+                const float rowEstH    = 25.0f;
 
-                auto estimateSectionH = [](const std::vector<const flywithlua::LoadedScriptSummary*>& list, bool open) -> float {
+                auto estimateSectionH = [&](const std::vector<const flywithlua::LoadedScriptSummary*>& list, bool open) -> float {
                     if (list.empty()) return 0.0f;
-                    float h = 28.0f; // section header + top breathing space
-                    if (open) {
-                        for (const auto* sp : list) {
-                            h += (sp->macros.size() == 1) ? 38.0f : 24.0f;
-                        }
-                    }
-                    return h;
+                    return secHdrEstH + (open ? static_cast<float>(list.size()) * rowEstH : 0.0f);
                 };
                 float desiredListH = 6.0f;
                 desiredListH += estimateSectionH(addonsSec, mSecAddonsOpen);
                 desiredListH += estimateSectionH(scriptsSec, mSecScriptsOpen);
                 desiredListH += estimateSectionH(manualSec, mSecManualOpen);
                 if (!skippedList.empty()) {
-                    desiredListH += 28.0f + (mSecSkippedOpen ? static_cast<float>(skippedList.size()) * 26.0f : 0.0f);
+                    desiredListH += secHdrEstH + (mSecSkippedOpen ? static_cast<float>(skippedList.size()) * rowEstH : 0.0f);
                 }
                 desiredListH += estimateSectionH(internalsSec, mSecInternalsOpen);
-                if (desiredListH < 36.0f) desiredListH = 36.0f;
+                if (desiredListH < 40.0f) desiredListH = 40.0f;
                 const float childH = std::min(desiredListH, maxScrollH);
 
-                // Helper to render a full-width clickable collapsible section ("zippie") header
+                // Helper to render rich relative-path + real commands/macros tooltip for a script row
+                auto drawScriptTooltip = [](const flywithlua::LoadedScriptSummary& s) {
+                    std::ostringstream st;
+                    const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
+                    st << "**" << s.displayName << "**\n\n`" << shortPath << "`";
+                    if (s.visibleWindowCount > 0) {
+                        st << "\n\n<badge=success>WINDOW OPEN</badge> (" << s.visibleWindowCount << " visible)";
+                    } else if (s.totalWindowCount > 0) {
+                        st << "\n\n<pill bg=#555B66 fg=#F0F2F5>WINDOW HIDDEN</pill>";
+                    }
+                    if (!s.macros.empty()) {
+                        st << "\n\n**Macros:**";
+                        for (const auto& m : s.macros) st << "\n* " << m;
+                    }
+                    if (!s.commandInfos.empty()) {
+                        st << "\n\n**Commands:**";
+                        const size_t showN = std::min<size_t>(s.commandInfos.size(), 10);
+                        for (size_t ci = 0; ci < showN; ++ci) {
+                            const auto& c = s.commandInfos[ci];
+                            st << "\n* `" << c.name << "`";
+                            if (!c.description.empty()) {
+                                st << " -- " << c.description;
+                            }
+                        }
+                        if (s.commandInfos.size() > showN) {
+                            st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
+                        }
+                    } else if (!s.commands.empty()) {
+                        st << "\n\n**Commands:**";
+                        const size_t showN = std::min<size_t>(s.commands.size(), 10);
+                        for (size_t ci = 0; ci < showN; ++ci) {
+                            st << "\n* `" << s.commands[ci] << "`";
+                        }
+                        if (s.commands.size() > showN) {
+                            st << "\n* *...and " << (s.commands.size() - showN) << " more*";
+                        }
+                    }
+                    ImGui::TimedTooltip::TextMD("%s", st.str().c_str());
+                };
+
+                // Helper to render a full-width clickable collapsible section ("zippie") header in full body boldFont
                 bool drewFirstSection = false;
                 auto drawSectionHeader = [&](const char* id, const char* title, size_t count, bool& isOpen,
                                              const ImVec4& accentText, ImU32 bandBg, ImU32 bandBgHov,
+                                             float* outSectionTopY = nullptr,
                                              const char* rightBtnLabel = nullptr, bool* rightBtnClicked = nullptr,
                                              const char* rightBtnTip = nullptr) {
                     if (drewFirstSection) {
-                        ImGui::Dummy(ImVec2(0.0f, 5.0f));
+                        ImGui::Dummy(ImVec2(0.0f, 6.0f));
                     }
                     drewFirstSection = true;
+                    if (outSectionTopY) {
+                        *outSectionTopY = ImGui::GetCursorPosY();
+                    }
 
+                    // Temporarily pop smallFont so section zippie headers use full readable body size!
+                    if (smallFont) ImGui::PopFont();
+                    if (boldFont) ImGui::PushFont(boldFont);
                     const float availW = ImGui::GetContentRegionAvail().x;
-                    const float hdrH = ImGui::GetFrameHeight() + 2.0f;
+                    const float hdrH = ImGui::GetTextLineHeight() + 10.0f;
                     const ImVec2 pMin = ImGui::GetCursorScreenPos();
                     const ImVec2 pMax(pMin.x + availW, pMin.y + hdrH);
 
                     float rightReserve = 0.0f;
                     if (rightBtnLabel) {
-                        rightReserve = ImGui::CalcTextSize(rightBtnLabel).x + 18.0f;
+                        if (smallFont) ImGui::PushFont(smallFont);
+                        rightReserve = ImGui::CalcTextSize(rightBtnLabel).x + 20.0f;
+                        if (smallFont) ImGui::PopFont();
                     }
 
                     ImGui::PushID(id);
+                    const bool wasOpen = isOpen;
                     if (ImGui::InvisibleButton("##SecToggle", ImVec2(std::max(40.0f, availW - rightReserve), hdrH))) {
                         isOpen = !isOpen;
+                        if (!wasOpen && isOpen) {
+                            mPendingScrollToSection = id;
+                        }
                     }
                     const bool hov = ImGui::IsItemHovered();
                     if (hov) {
@@ -2221,34 +2353,22 @@ protected:
                     ImDrawList* dl = ImGui::GetWindowDrawList();
                     dl->AddRectFilled(pMin, pMax, hov ? bandBgHov : bandBg, 3.0f);
 
-                    // Crisp zippie caret (down when open, right when collapsed)
-                    const float cx = pMin.x + 9.0f;
-                    const float cy = 0.5f * (pMin.y + pMax.y);
-                    const ImU32 caretCol = ImGui::GetColorU32(accentText);
-                    if (isOpen) {
-                        dl->AddTriangleFilled(ImVec2(cx - 3.5f, cy - 2.0f),
-                                              ImVec2(cx + 3.5f, cy - 2.0f),
-                                              ImVec2(cx, cy + 2.5f),
-                                              caretCol);
-                    } else {
-                        dl->AddTriangleFilled(ImVec2(cx - 2.0f, cy - 3.5f),
-                                              ImVec2(cx - 2.0f, cy + 3.5f),
-                                              ImVec2(cx + 3.0f, cy),
-                                              caretCol);
-                    }
+                    const float textY = pMin.y + (hdrH - ImGui::GetTextLineHeight()) * 0.5f;
+                    ImGui::SetCursorScreenPos(ImVec2(pMin.x + 8.0f, textY));
+                    ImGui::TextColored(accentText, "%s  %s", isOpen ? ICON_FA_CARET_DOWN : ICON_FA_CARET_RIGHT, title);
+                    if (boldFont) ImGui::PopFont();
+                    if (smallFont) ImGui::PushFont(smallFont);
 
-                    // Bold section title + muted count
-                    ImGui::SetCursorScreenPos(ImVec2(pMin.x + 20.0f, pMin.y + (hdrH - ImGui::GetTextLineHeight()) * 0.5f));
-                    if (boldSmallFont) ImGui::PushFont(boldSmallFont);
-                    ImGui::TextColored(accentText, "%s", title);
-                    if (boldSmallFont) ImGui::PopFont();
                     ImGui::SameLine(0.0f, 6.0f);
+                    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x,
+                                                     pMin.y + (hdrH - ImGui::GetTextLineHeight()) * 0.5f));
                     ImGui::TextDisabled("(%zu)", count);
 
                     if (rightBtnLabel && rightBtnClicked) {
-                        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 1.0f));
+                        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
                         const float bw = ImGui::CalcTextSize(rightBtnLabel).x + 12.0f;
-                        ImGui::SetCursorScreenPos(ImVec2(pMax.x - bw - 4.0f, pMin.y + 1.0f));
+                        const float bh = ImGui::GetFrameHeight();
+                        ImGui::SetCursorScreenPos(ImVec2(pMax.x - bw - 5.0f, pMin.y + (hdrH - bh) * 0.5f));
                         *rightBtnClicked = ImGui::ButtonLink(rightBtnLabel);
                         if (rightBtnTip) {
                             ImGui::TimedTooltip::TextMD("%s", rightBtnTip);
@@ -2260,13 +2380,36 @@ protected:
                     ImGui::PopID();
                 };
 
+                // Helper to auto-scroll newly expanded bottom zippie sections cleanly into view
+                auto maybeScrollExpandedSection = [&](const char* id, float secTopY) {
+                    if (mPendingScrollToSection == id) {
+                        const float secBotY = ImGui::GetCursorPosY();
+                        const float scrollY = ImGui::GetScrollY();
+                        const float viewH   = ImGui::GetWindowHeight();
+                        if (secBotY > scrollY + viewH) {
+                            const float targetY = std::min(secTopY, std::max(0.0f, secBotY - viewH + 4.0f));
+                            ImGui::SetScrollY(targetY);
+                        }
+                        mPendingScrollToSection.clear();
+                    }
+                };
+
                 int rowCounter = 0;
+                const bool showDescCol = (descColW > 0.0f);
+                const bool showActCol  = (actionsColW > 0.0f);
+                const int numCols      = 1 + (showDescCol ? 1 : 0) + (showActCol ? 1 : 0);
+
                 auto drawScriptRows = [&](const std::vector<const flywithlua::LoadedScriptSummary*>& list, bool allowCheckbox) {
                     if (list.empty()) return;
-                    // No RowBg zebra stripes -- clean subtle horizontal separators & generous indentation hierarchy
-                    if (ImGui::BeginTable("##SecRows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH)) {
-                        ImGui::TableSetupColumn("Script", ImGuiTableColumnFlags_WidthStretch);
-                        ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, actionsColW);
+                    if (ImGui::BeginTable("##SecRows", numCols, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_BordersInnerH)) {
+                        ImGui::TableSetupColumn("Script", showDescCol ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch,
+                                                showDescCol ? nameColW : 0.0f);
+                        if (showDescCol) {
+                            ImGui::TableSetupColumn("Description", ImGuiTableColumnFlags_WidthStretch);
+                        }
+                        if (showActCol) {
+                            ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, actionsColW);
+                        }
 
                         for (const auto* sp : list) {
                             const auto& s = *sp;
@@ -2274,12 +2417,10 @@ protected:
                             ImGui::TableNextRow();
                             ImGui::TableSetColumnIndex(0);
 
-                            // Level 1 indent (+14px under section header)
-                            ImGui::Indent(14.0f);
+                            ImGui::Indent(10.0f);
                             ImGui::AlignTextToFramePadding();
 
                             bool enabled = (mPendingSkipKeys.find(s.key) == mPendingSkipKeys.end());
-                            float nameStartOffset = 0.0f;
                             if (allowCheckbox) {
                                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
                                 if (ImGui::Checkbox("##ScChk", &enabled)) {
@@ -2294,7 +2435,6 @@ protected:
                                     enabled
                                         ? "Uncheck to mark this script to skip on **Apply & Reload** (session only; file on disk is untouched)."
                                         : "Marked to skip -- click **Apply & Reload** below, or re-check to keep active.");
-                                nameStartOffset = ImGui::GetItemRectSize().x + 6.0f;
                                 ImGui::SameLine(0.0f, 6.0f);
                             }
 
@@ -2302,90 +2442,137 @@ protected:
                                 ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.58f, 1.0f), "[WIN]");
                                 ImGui::SameLine(0.0f, 5.0f);
                             }
+
+                            const float nameAvail = ImGui::GetContentRegionAvail().x;
+                            const std::string rawName = enabled ? s.displayName : (s.displayName + " (skip)");
+                            const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
                             if (!enabled) {
-                                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.30f, 0.88f), "%s (skip)", s.displayName.c_str());
+                                ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.30f, 0.90f), "%s", shownName.c_str());
                             } else if (!allowCheckbox) {
-                                ImGui::TextColored(ImVec4(0.76f, 0.80f, 0.86f, 0.85f), "%s", s.displayName.c_str());
+                                ImGui::TextColored(ImVec4(0.76f, 0.80f, 0.86f, 0.88f), "%s", shownName.c_str());
                             } else {
-                                ImGui::TextUnformatted(s.displayName.c_str());
+                                ImGui::TextUnformatted(shownName.c_str());
                             }
                             if (ImGui::IsItemHovered()) {
-                                std::ostringstream st;
-                                st << "**" << s.displayName << "**\n\n`" << s.fullPath << "`";
-                                if (s.visibleWindowCount > 0) {
-                                    st << "\n\n<badge=success>WINDOW OPEN</badge> (" << s.visibleWindowCount << " visible)";
-                                } else if (s.totalWindowCount > 0) {
-                                    st << "\n\n<pill bg=#555B66 fg=#F0F2F5>WINDOW HIDDEN</pill>";
+                                drawScriptTooltip(s);
+                            }
+                            ImGui::Unindent(10.0f);
+
+                            int colIdx = 1;
+                            if (showDescCol) {
+                                ImGui::TableSetColumnIndex(colIdx++);
+                                ImGui::AlignTextToFramePadding();
+                                const std::string sub = getInlineSubtitle(s);
+                                if (!sub.empty()) {
+                                    const float descAvail = ImGui::GetContentRegionAvail().x;
+                                    const std::string shownDesc = ellipsizeToWidth(sub, descAvail);
+                                    ImGui::TextColored(ImVec4(0.58f, 0.69f, 0.82f, 0.90f), "%s", shownDesc.c_str());
+                                    if (ImGui::IsItemHovered()) {
+                                        drawScriptTooltip(s);
+                                    }
                                 }
-                                if (!s.macros.empty()) {
-                                    st << "\n\n**Macros:**";
-                                    for (const auto& m : s.macros) st << "\n* " << m;
-                                }
-                                if (!s.commands.empty()) {
-                                    st << "\n\n**Commands:** " << s.commands.size();
-                                }
-                                ImGui::TimedTooltip::TextMD("%s", st.str().c_str());
                             }
 
-                            // Level 2 indent: macro subtitle tucked cleanly under its parent filename
-                            if (s.macros.size() == 1) {
-                                ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 2.0f);
-                                if (nameStartOffset > 0.0f) {
-                                    ImGui::Indent(nameStartOffset);
-                                }
-                                ImGui::TextColored(ImVec4(0.58f, 0.68f, 0.80f, 0.86f), "%s", s.macros[0].c_str());
-                                if (nameStartOffset > 0.0f) {
-                                    ImGui::Unindent(nameStartOffset);
-                                }
-                            }
-                            ImGui::Unindent(14.0f);
+                            if (showActCol) {
+                                ImGui::TableSetColumnIndex(colIdx);
+                                const bool canFocus   = (s.visibleWindowCount > 0);
+                                const bool canOpen    = (!canFocus && (s.totalWindowCount > 0 || s.openActionMacroIndex >= 0));
+                                const bool canClose   = (s.visibleWindowCount > 0);
+                                const size_t cmdCount = !s.commandInfos.empty() ? s.commandInfos.size() : s.commands.size();
+                                const bool canRunCmd  = (!canFocus && !canOpen && cmdCount == 1);
+                                const bool canCmdMenu = (!canFocus && !canOpen && cmdCount > 1);
 
-                            // Column 1: Right-flush action buttons (never floating in the middle!)
-                            ImGui::TableSetColumnIndex(1);
-                            const bool canFocus = (s.visibleWindowCount > 0);
-                            const bool canOpen  = (!canFocus && (s.totalWindowCount > 0 || s.openActionMacroIndex >= 0));
-                            const bool canClose = (s.visibleWindowCount > 0);
-                            if (canFocus || canOpen || canClose) {
-                                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
-                                const char* primaryLbl = canFocus ? "Focus" : "Open";
-                                const float primaryW = (canFocus || canOpen) ? (ImGui::CalcTextSize(primaryLbl).x + 12.0f) : 0.0f;
-                                const float closeW   = canClose ? (ImGui::CalcTextSize("Close").x + 12.0f) : 0.0f;
-                                const float totalBtnW = primaryW + closeW + ((primaryW > 0.0f && closeW > 0.0f) ? 4.0f : 0.0f);
-                                const float colAvailW = ImGui::GetContentRegionAvail().x;
-                                if (colAvailW > totalBtnW) {
-                                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (colAvailW - totalBtnW));
-                                }
+                                if (canFocus || canOpen || canClose || canRunCmd || canCmdMenu) {
+                                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
+                                    const char* cmdsLbl = "Cmds " ICON_FA_CARET_DOWN;
+                                    const char* primaryLbl = canFocus ? "Focus" : (canOpen ? "Open" : (canRunCmd ? "Run" : cmdsLbl));
+                                    const float primaryW = ImGui::CalcTextSize(primaryLbl).x + 12.0f;
+                                    const float closeW   = canClose ? (ImGui::CalcTextSize("Close").x + 12.0f) : 0.0f;
+                                    const float totalBtnW = primaryW + closeW + (canClose ? 4.0f : 0.0f);
+                                    const float colAvailW = ImGui::GetContentRegionAvail().x;
+                                    if (colAvailW > totalBtnW) {
+                                        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (colAvailW - totalBtnW));
+                                    }
 
-                                if (canFocus || canOpen) {
-                                    if (canFocus) {
-                                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.90f));
-                                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.52f, 0.80f, 1.0f));
-                                    }
-                                    if (ImGui::ButtonLink(canFocus ? "Focus##ScAct" : "Open##ScAct")) {
-                                        gPendingScriptAction = PendingScriptAction::OpenOrFocus;
-                                        gPendingScriptKey = s.key;
-                                        ImGui::CloseCurrentPopup();
-                                    }
-                                    if (canFocus) {
+                                    if (canFocus || canOpen) {
+                                        if (canFocus) {
+                                            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
+                                            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.52f, 0.80f, 1.0f));
+                                        }
+                                        if (ImGui::ButtonLink(canFocus ? "Focus##ScAct" : "Open##ScAct")) {
+                                            gPendingScriptAction = PendingScriptAction::OpenOrFocus;
+                                            gPendingScriptKey = s.key;
+                                            ImGui::CloseCurrentPopup();
+                                        }
+                                        if (canFocus) {
+                                            ImGui::PopStyleColor(2);
+                                        }
+                                        ImGui::TimedTooltip::TextMD(
+                                            canFocus
+                                                ? "Bring this script's open window to the front."
+                                                : (s.totalWindowCount > 0
+                                                       ? "Unhide and focus this script's window."
+                                                       : "Activate this script's macro to open its window."));
+                                    } else if (canRunCmd) {
+                                        const std::string cmdName = !s.commandInfos.empty() ? s.commandInfos[0].name : s.commands[0];
+                                        const std::string cmdDesc = !s.commandInfos.empty() ? s.commandInfos[0].description : std::string();
+                                        if (ImGui::ButtonLink("Run##ScRunCmd")) {
+                                            gPendingScriptAction = PendingScriptAction::RunCommand;
+                                            gPendingScriptKey = cmdName;
+                                            ImGui::CloseCurrentPopup();
+                                        }
+                                        std::ostringstream ctip;
+                                        ctip << "Run registered command `" << cmdName << "`";
+                                        if (!cmdDesc.empty()) {
+                                            ctip << "\n\n*" << cmdDesc << "*";
+                                        }
+                                        ImGui::TimedTooltip::TextMD("%s", ctip.str().c_str());
+                                    } else if (canCmdMenu) {
+                                        if (ImGui::ButtonLink("Cmds " ICON_FA_CARET_DOWN "##ScCmdMenuBtn")) {
+                                            ImGui::OpenPopup("##ScCmdSubPopup");
+                                        }
+                                        ImGui::TimedTooltip::TextMD("Pick one of this script's **%zu** registered commands to run.", cmdCount);
+                                        ImGui::SetNextWindowBgAlpha(1.0f);
+                                        ImGui::PushStyleColor(ImGuiCol_PopupBg, solidPopupBg);
+                                        ImGui::PushStyleColor(ImGuiCol_Border, activePopupBorder);
+                                        if (ImGui::BeginPopup("##ScCmdSubPopup")) {
+                                            ImGui::TextDisabled("Run Command:");
+                                            ImGui::Separator();
+                                            const size_t n = !s.commandInfos.empty() ? s.commandInfos.size() : s.commands.size();
+                                            for (size_t ci = 0; ci < n; ++ci) {
+                                                const std::string& cn = !s.commandInfos.empty() ? s.commandInfos[ci].name : s.commands[ci];
+                                                const std::string& cd = !s.commandInfos.empty() ? s.commandInfos[ci].description : std::string();
+                                                ImGui::PushID(static_cast<int>(ci));
+                                                const std::string lbl = !cd.empty() ? (cd + "  [" + cn + "]") : cn;
+                                                if (ImGui::ButtonLink(lbl.c_str())) {
+                                                    gPendingScriptAction = PendingScriptAction::RunCommand;
+                                                    gPendingScriptKey = cn;
+                                                    ImGui::CloseCurrentPopup();
+                                                    ImGui::PopID();
+                                                    ImGui::EndPopup();
+                                                    ImGui::PopStyleColor(2);
+                                                    ImGui::CloseCurrentPopup();
+                                                    goto doneCmdPopup;
+                                                }
+                                                ImGui::TimedTooltip::TextMD("Run command `%s`", cn.c_str());
+                                                ImGui::PopID();
+                                            }
+                                            ImGui::EndPopup();
+                                        }
                                         ImGui::PopStyleColor(2);
+                                    doneCmdPopup:;
                                     }
-                                    ImGui::TimedTooltip::TextMD(
-                                        canFocus
-                                            ? "Bring this script's open window to the front."
-                                            : (s.totalWindowCount > 0
-                                                   ? "Unhide and focus this script's window."
-                                                   : "Activate this script's macro to open its window."));
-                                }
-                                if (canClose) {
-                                    ImGui::SameLine(0.0f, 4.0f);
-                                    if (ImGui::ButtonLink("Close##ScClose")) {
-                                        gPendingScriptAction = PendingScriptAction::CloseWindows;
-                                        gPendingScriptKey = s.key;
-                                        ImGui::CloseCurrentPopup();
+                                    if (canClose) {
+                                        ImGui::SameLine(0.0f, 4.0f);
+                                        if (ImGui::ButtonLink("Close##ScClose")) {
+                                            gPendingScriptAction = PendingScriptAction::CloseWindows;
+                                            gPendingScriptKey = s.key;
+                                            ImGui::CloseCurrentPopup();
+                                        }
+                                        ImGui::TimedTooltip::TextMD("Close this script's open window(s) immediately (no reload).");
                                     }
-                                    ImGui::TimedTooltip::TextMD("Close this script's open window(s) immediately (no reload).");
+                                    ImGui::PopStyleVar();
                                 }
-                                ImGui::PopStyleVar();
                             }
                             ImGui::PopID();
                         }
@@ -2394,34 +2581,48 @@ protected:
                 };
 
                 if (ImGui::BeginChild("##ScriptsPopupList", ImVec2(0.0f, childH), ImGuiChildFlags_None)) {
-                    const ImVec4 secAccent(0.68f, 0.82f, 0.98f, 1.0f);
-                    const ImU32 secBg    = IM_COL32(52, 68, 90, 115);
-                    const ImU32 secBgHov = IM_COL32(66, 86, 114, 155);
+                    const ImVec4 secAccent(0.72f, 0.85f, 1.00f, 1.0f);
+                    const ImU32 secBg    = IM_COL32(46, 62, 84, 170);
+                    const ImU32 secBgHov = IM_COL32(58, 78, 106, 210);
 
                     if (!addonsSec.empty()) {
-                        drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen, secAccent, secBg, secBgHov);
-                        if (mSecAddonsOpen) drawScriptRows(addonsSec, true);
+                        float secTopY = 0.0f;
+                        drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen, secAccent, secBg, secBgHov, &secTopY);
+                        if (mSecAddonsOpen) {
+                            drawScriptRows(addonsSec, true);
+                            maybeScrollExpandedSection("SecAddons", secTopY);
+                        }
                     }
                     if (!scriptsSec.empty()) {
-                        drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size(), mSecScriptsOpen, secAccent, secBg, secBgHov);
-                        if (mSecScriptsOpen) drawScriptRows(scriptsSec, true);
+                        float secTopY = 0.0f;
+                        drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size(), mSecScriptsOpen, secAccent, secBg, secBgHov, &secTopY);
+                        if (mSecScriptsOpen) {
+                            drawScriptRows(scriptsSec, true);
+                            maybeScrollExpandedSection("SecScripts", secTopY);
+                        }
                     }
                     if (!manualSec.empty()) {
-                        drawSectionHeader("SecManual", "Run Manually", manualSec.size(), mSecManualOpen, secAccent, secBg, secBgHov);
-                        if (mSecManualOpen) drawScriptRows(manualSec, true);
+                        float secTopY = 0.0f;
+                        drawSectionHeader("SecManual", "Run Manually", manualSec.size(), mSecManualOpen, secAccent, secBg, secBgHov, &secTopY);
+                        if (mSecManualOpen) {
+                            drawScriptRows(manualSec, true);
+                            maybeScrollExpandedSection("SecManual", secTopY);
+                        }
                     }
                     if (userScriptCount == 0 && skippedList.empty()) {
-                        ImGui::Indent(14.0f);
+                        ImGui::Indent(10.0f);
                         ImGui::TextDisabled("(No user scripts currently loaded.)");
-                        ImGui::Unindent(14.0f);
+                        ImGui::Unindent(10.0f);
                     }
 
                     // Skipped This Session section (amber-tinted collapsible header with right-flush Load All)
                     if (!skippedList.empty()) {
+                        float secTopY = 0.0f;
                         bool loadAllClicked = false;
                         drawSectionHeader("SecSkipped", "Skipped This Session", skippedList.size(), mSecSkippedOpen,
                                           ImVec4(0.98f, 0.78f, 0.34f, 1.0f),
-                                          IM_COL32(96, 72, 24, 115), IM_COL32(118, 88, 30, 155),
+                                          IM_COL32(92, 68, 22, 165), IM_COL32(114, 84, 28, 205),
+                                          &secTopY,
                                           "Load All", &loadAllClicked,
                                           "Load all skipped scripts silently in-place (no full reload).");
                         if (loadAllClicked) {
@@ -2438,7 +2639,7 @@ protected:
                                     ImGui::PushID(static_cast<int>(10000 + i));
                                     ImGui::TableNextRow();
                                     ImGui::TableSetColumnIndex(0);
-                                    ImGui::Indent(14.0f);
+                                    ImGui::Indent(10.0f);
                                     ImGui::AlignTextToFramePadding();
                                     bool wantEnable = (mPendingEnableKeys.find(sk.key) != mPendingEnableKeys.end());
                                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
@@ -2456,7 +2657,12 @@ protected:
                                     } else {
                                         ImGui::TextDisabled("%s", sk.displayName.c_str());
                                     }
-                                    ImGui::Unindent(14.0f);
+                                    if (ImGui::IsItemHovered()) {
+                                        const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(sk.fullPath);
+                                        ImGui::TimedTooltip::TextMD("**%s**\n\n`%s`\n\nSkipped for this session (file on disk is untouched).",
+                                                                    sk.displayName.c_str(), shortSk.c_str());
+                                    }
+                                    ImGui::Unindent(10.0f);
 
                                     ImGui::TableSetColumnIndex(1);
                                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
@@ -2475,7 +2681,7 @@ protected:
                                     ImGui::TimedTooltip::TextMD("Load this script silently in-place (no full reload).");
                                     if (sk.hadOpenAction) {
                                         ImGui::SameLine(0.0f, 4.0f);
-                                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.90f));
+                                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
                                         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.52f, 0.80f, 1.0f));
                                         if (ImGui::ButtonLink("Load & Open##ScUnskipOpen")) {
                                             gPendingScriptAction = PendingScriptAction::UnskipAndOpen;
@@ -2490,15 +2696,21 @@ protected:
                                 }
                                 ImGui::EndTable();
                             }
+                            maybeScrollExpandedSection("SecSkipped", secTopY);
                         }
                     }
 
-                    // Internals section (collapsed by default -- one click expands!)
+                    // Internals section (collapsed by default -- one click expands and auto-scrolls into view!)
                     if (!internalsSec.empty()) {
+                        float secTopY = 0.0f;
                         drawSectionHeader("SecInternals", "Internals/ (Core -- read-only)", internalsSec.size(), mSecInternalsOpen,
-                                          ImVec4(0.68f, 0.72f, 0.78f, 0.90f),
-                                          IM_COL32(46, 52, 62, 105), IM_COL32(60, 68, 82, 145));
-                        if (mSecInternalsOpen) drawScriptRows(internalsSec, false);
+                                          ImVec4(0.72f, 0.76f, 0.82f, 0.95f),
+                                          IM_COL32(46, 52, 62, 160), IM_COL32(60, 68, 82, 200),
+                                          &secTopY);
+                        if (mSecInternalsOpen) {
+                            drawScriptRows(internalsSec, false);
+                            maybeScrollExpandedSection("SecInternals", secTopY);
+                        }
                     }
                 }
                 ImGui::EndChild();
@@ -2549,7 +2761,7 @@ protected:
                 ImGui::EndPopup();
             }
             ImGui::PopStyleVar();
-            ImGui::PopStyleColor();
+            ImGui::PopStyleColor(2);
         }
 
         // Right-aligned display mode toggles on Row 1: (*) Auto-scroll   (*) Wrap (flush right)
@@ -4726,6 +4938,7 @@ private:
     bool mSecManualOpen = true;
     bool mSecSkippedOpen = true;
     bool mSecInternalsOpen = false;
+    std::string mPendingScrollToSection;
     std::unordered_set<std::string> mPendingSkipKeys;
     std::unordered_set<std::string> mPendingEnableKeys;
     std::string mRunFileStartDir;
@@ -4965,6 +5178,22 @@ void OnFlightLoopTick() {
                 break;
             case PendingScriptAction::CloseWindows:
                 flywithlua::CloseScriptWindowsByKey(skey);
+                break;
+            case PendingScriptAction::RunCommand:
+                if (flywithlua::ExecuteRegisteredCommandOnce(skey)) {
+                    std::string safeCmd;
+                    safeCmd.reserve(skey.size());
+                    for (char ch : skey) {
+                        if (ch == '<') safeCmd += "&lt;";
+                        else if (ch == '>') safeCmd += "&gt;";
+                        else safeCmd.push_back(ch);
+                    }
+                    AppendEntryInternal(
+                        "<badge=info bold>CMD</badge> Ran command <color=#38bdf8>" + safeCmd + "</color>.",
+                        LogSeverity::ReplOutput, true);
+                } else {
+                    AppendEntryInternal("Command not found: " + skey, LogSeverity::Warning, false);
+                }
                 break;
             case PendingScriptAction::ApplySessionChanges: {
                 auto toSkip = std::move(gPendingScriptsToSkip);
