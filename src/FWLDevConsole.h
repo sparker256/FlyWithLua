@@ -54,6 +54,11 @@ void CloseWindow();
 void ToggleWindow();
 bool IsWindowOpen();
 
+// Shared pause state so sibling windows (e.g. Macros Browser) report the exact
+// same LUA PAUSED vs LUA HALTED status as the Developer Console and can resume.
+bool IsLuaPausedByUser();
+void RequestResumeLua();
+
 // Syncs the Plugins -> FlyWithLua -> "Developer Console" menu checkmark.
 void SyncMenuCheckmark();
 

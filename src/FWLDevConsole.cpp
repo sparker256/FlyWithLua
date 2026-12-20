@@ -1613,6 +1613,16 @@ protected:
         ImFont* boldSmallFont = flywithlua::GetFontByName("Roboto-Bold-13");
         if (!boldSmallFont) boldSmallFont = boldFont;
 
+        // Helper for crisp native 15px dropdown menu typography on ImGui v1.92+
+        auto pushMenuFont = [](ImFont* f) {
+            if (!f) return;
+#if defined(IMGUI_VERSION_NUM) && (IMGUI_VERSION_NUM >= 19200)
+            ImGui::PushFont(f, 15.0f);
+#else
+            ImGui::PushFont(f);
+#endif
+        };
+
         // Single-click UX fix: while the lua> prompt (or Filter box) has keyboard focus,
         // ImGui keeps ActiveId set until that InputText runs later in the frame -- forcing
         // users to click TWICE on any button above it ([X], Reload, Clear, Copy, Zoom, etc.).
@@ -1867,7 +1877,7 @@ protected:
                 ImGui::PopStyleColor(qtPushedCols);
             }
             if (qtOpen) {
-                if (smallFont) ImGui::PushFont(smallFont);
+                if (bodyFont) pushMenuFont(bodyFont);
                 bool devNoQt = (flywithlua::developer_mode != 0);
                 if (ImGui::ToggleButton("Disable auto-quarantine (Developer Mode)##QtDevMode", &devNoQt)) {
                     flywithlua::developer_mode = devNoQt ? 1 : 0;
@@ -1919,7 +1929,7 @@ protected:
 
                 ImGui::Separator();
                 ImGui::TextDisabled("Changes take effect and are saved immediately to fwl_prefs.ini.");
-                if (smallFont) ImGui::PopFont();
+                if (bodyFont) ImGui::PopFont();
                 ImGui::EndStripMenu();
             }
             ImGui::EndMenuStrip();
@@ -1934,7 +1944,7 @@ protected:
                 "If the script is lazy (registers a macro) or already loaded, **Run File** automatically opens or brings its window to front!";
 
             if (ImGui::BeginStripMenu("Run File###RunFileMenuBtn", kRunFileTip)) {
-                if (smallFont) ImGui::PushFont(smallFont);
+                if (bodyFont) pushMenuFont(bodyFont);
                 ImGui::TextDisabled("Open Lua Script Browser In:");
                 ImGui::Separator();
 
@@ -1998,7 +2008,7 @@ protected:
                     ImGui::TimedTooltip::TextMD("Browse from the top-level X-Plane root folder (e.g. to reach Aircraft or other folders).");
                 }
 
-                if (smallFont) ImGui::PopFont();
+                if (bodyFont) ImGui::PopFont();
                 ImGui::EndStripMenu();
             }
             ImGui::EndMenuStrip();
@@ -2119,15 +2129,15 @@ protected:
                 const float roomRight   = std::max(0.0f, hostRight - scPrevMinX);
                 const float roomLeft    = std::max(0.0f, scPrevMaxX - hostLeft);
 
-                constexpr float kFixedScriptsPopW = 584.0f;
+                constexpr float kFixedScriptsPopW = 604.0f;
                 const bool useRightAlign = (roomRight < kFixedScriptsPopW) && (roomLeft > roomRight);
                 const float sideBudgetW  = std::max(320.0f, std::min(maxAllowedW, useRightAlign ? roomLeft : roomRight));
                 const float popW         = std::min(sideBudgetW, kFixedScriptsPopW);
 
-                // Stable column budgets inside the fixed popup width at full 16px body font
-                const float actionsColW  = (openWindowScriptCount > 0) ? 118.0f : 70.0f;
+                // Stable column budgets inside the fixed popup width at crisp 15px menu font
+                const float actionsColW  = (openWindowScriptCount > 0) ? 114.0f : 66.0f;
                 const float innerTableW  = std::max(180.0f, popW - 34.0f - actionsColW - 16.0f);
-                const float nameColW     = std::max(130.0f, innerTableW * 0.56f);
+                const float nameColW     = std::max(130.0f, innerTableW * 0.57f);
                 const bool showDescCol   = (innerTableW - nameColW >= 80.0f);
                 const int scAlignOverride = useRightAlign ? static_cast<int>(ImGuiPopupAlign_Right)
                                                           : static_cast<int>(ImGuiPopupAlign_Left);
@@ -2150,6 +2160,7 @@ protected:
                 }
 
                 if (scOpen) {
+                    if (bodyFont) pushMenuFont(bodyFont);
                     if (ImGui::IsWindowAppearing()) {
                         mPendingSkipKeys.clear();
                         mPendingEnableKeys.clear();
@@ -2158,8 +2169,8 @@ protected:
                         mLastScriptsBodyH = 0.0f;
                     }
 
-                    // Pinned bold header (full 16px body font; stays fixed above the scrolling section list)
-                    if (boldFont) ImGui::PushFont(boldFont);
+                    // Pinned bold header (15px bold; stays fixed above the scrolling section list)
+                    if (boldFont) pushMenuFont(boldFont);
                     ImGui::TextUnformatted("Loaded Scripts");
                     if (boldFont) ImGui::PopFont();
                     ImGui::SameLine();
@@ -2231,7 +2242,7 @@ protected:
                         ImGui::TimedTooltip::TextMD("%s", st.str().c_str());
                     };
 
-                    // Collapsible section ("zippie") header in full 16px boldFont using ImGee::DrawPulldownArrow
+                    // Collapsible section ("zippie") header in crisp 15px boldFont using ImGee::DrawPulldownArrow
                     bool drewFirstSection = false;
                     auto drawSectionHeader = [&](const char* id, const char* title, size_t count, bool& isOpen,
                                                  const ImVec4& accentText, ImU32 bandBg, ImU32 bandBgHov,
@@ -2239,17 +2250,17 @@ protected:
                                                  const char* rightBtnLabel = nullptr, bool* rightBtnClicked = nullptr,
                                                  const char* rightBtnTip = nullptr) {
                         if (drewFirstSection) {
-                            ImGui::Dummy(ImVec2(0.0f, 6.0f));
+                            ImGui::Dummy(ImVec2(0.0f, 5.0f));
                         }
                         drewFirstSection = true;
                         if (outSectionTopY) {
                             *outSectionTopY = ImGui::GetCursorPosY();
                         }
 
-                        if (boldFont) ImGui::PushFont(boldFont);
+                        if (boldFont) pushMenuFont(boldFont);
                         const float hdrFontSz = ImGui::GetFontSize();
                         const float availW = ImGui::GetContentRegionAvail().x;
-                        const float hdrH = ImGui::GetTextLineHeight() + 10.0f;
+                        const float hdrH = ImGui::GetTextLineHeight() + 8.0f;
                         const ImVec2 pMin = ImGui::GetCursorScreenPos();
                         const ImVec2 pMax(pMin.x + availW, pMin.y + hdrH);
                         if (boldFont) ImGui::PopFont();
@@ -2281,7 +2292,7 @@ protected:
                         ImGui::DrawPulldownArrow(dl, arrowPos, ImGui::GetColorU32(accentText),
                                                  isOpen ? ImGuiDir_Down : ImGuiDir_Right, hdrFontSz, arrowScale);
 
-                        if (boldFont) ImGui::PushFont(boldFont);
+                        if (boldFont) pushMenuFont(boldFont);
                         const float textY = pMin.y + (hdrH - ImGui::GetTextLineHeight()) * 0.5f;
                         ImGui::SetCursorScreenPos(ImVec2(pMin.x + 8.0f + hdrFontSz * 1.05f, textY));
                         ImGui::TextColored(accentText, "%s", title);
@@ -2569,7 +2580,7 @@ protected:
                             if (mSecSkippedOpen) {
                                 if (ImGui::BeginTable("##SecSkippedRows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH)) {
                                     ImGui::TableSetupColumn("Skipped", ImGuiTableColumnFlags_WidthStretch);
-                                    ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 160.0f);
+                                    ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 152.0f);
                                     for (size_t i = 0; i < skippedList.size(); ++i) {
                                         const auto& sk = skippedList[i];
                                         ImGui::PushID(static_cast<int>(10000 + i));
@@ -2695,6 +2706,7 @@ protected:
                         }
                     }
 
+                    if (bodyFont) ImGui::PopFont();
                     ImGui::EndStripMenu();
                 } else {
                     if (GImGui) {
@@ -5062,6 +5074,14 @@ bool IsWindowOpen() {
     return gConsoleWindow && gConsoleWindow->GetVisible();
 }
 
+bool IsLuaPausedByUser() {
+    return !flywithlua::LuaIsRunning && gStoppedByUser;
+}
+
+void RequestResumeLua() {
+    gPendingAction = PendingAction::ResumeLua;
+}
+
 void SyncMenuCheckmark() {
     if (flywithlua::FlyWithLuaMenuId != nullptr && flywithlua::DevConsoleCheckedPosition >= 0) {
         XPLMCheckMenuItem(
@@ -5193,6 +5213,7 @@ void OnFlightLoopTick() {
 }
 
 void OnScriptsReloaded() {
+    gStoppedByUser = false;
     RefreshQuarantinedFiles(true);
 }
 
