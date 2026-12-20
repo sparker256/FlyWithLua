@@ -1021,6 +1021,7 @@ static void ApplyLuaTooltipConfigTable(lua_State* L, int idx, ImGui::TimedToolti
     readBoolOpt("suppress_after_interaction", "suppressAfterInteraction", cfg.suppress_after_interaction);
     readFloatOpt("dismiss_cooldown_sec", "dismissCooldownSec", cfg.dismiss_cooldown_sec);
     readBoolOpt("pin_click_toggled_tooltips", "pinClickToggledTooltips", cfg.pin_click_toggled_tooltips);
+    readFloatOpt("click_pin_timeout_multiplier", "clickPinTimeoutMultiplier", cfg.click_pin_timeout_multiplier);
     readFloatOpt("default_wrap_width", "wrap_width", cfg.default_wrap_width);
     readFloatOpt("min_wrap_width", "min_width", cfg.min_wrap_width);
     readFloatOpt("max_wrap_width", "max_width", cfg.max_wrap_width);
@@ -1216,6 +1217,12 @@ static int LuaTimedTooltipSetPinClickToggled(lua_State* L) {
     return 0;
 }
 
+static int LuaTimedTooltipSetClickPinTimeoutMultiplier(lua_State* L) {
+    float mult = static_cast<float>(luaL_checknumber(L, 1));
+    GetFWLTooltipConfig().click_pin_timeout_multiplier = mult;
+    return 0;
+}
+
 static int LuaTimedTooltipMarkItemInteracted(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.MarkItemInteracted");
     int top = lua_gettop(L);
@@ -1379,6 +1386,7 @@ static int LuaTimedTooltipGetConfig(lua_State* L) {
     lua_pushboolean(L, cfg.suppress_after_interaction);  lua_setfield(L, -2, "suppress_after_interaction");
     lua_pushnumber(L, cfg.dismiss_cooldown_sec);         lua_setfield(L, -2, "dismiss_cooldown_sec");
     lua_pushboolean(L, cfg.pin_click_toggled_tooltips);  lua_setfield(L, -2, "pin_click_toggled_tooltips");
+    lua_pushnumber(L, cfg.click_pin_timeout_multiplier); lua_setfield(L, -2, "click_pin_timeout_multiplier");
     lua_pushnumber(L, cfg.default_wrap_width);     lua_setfield(L, -2, "default_wrap_width");
     lua_pushnumber(L, cfg.min_wrap_width);         lua_setfield(L, -2, "min_wrap_width");
     lua_pushnumber(L, cfg.max_wrap_width);         lua_setfield(L, -2, "max_wrap_width");
@@ -5012,6 +5020,7 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTimedTooltipSetSuppressAfterInteraction);  lua_setfield(L, -2, "SetSuppressAfterInteraction");
     lua_pushcfunction(L, LuaTimedTooltipSetDismissCooldown);           lua_setfield(L, -2, "SetDismissCooldown");
     lua_pushcfunction(L, LuaTimedTooltipSetPinClickToggled);           lua_setfield(L, -2, "SetPinClickToggled");
+    lua_pushcfunction(L, LuaTimedTooltipSetClickPinTimeoutMultiplier); lua_setfield(L, -2, "SetClickPinTimeoutMultiplier");
     lua_pushcfunction(L, LuaTimedTooltipMarkItemInteracted);           lua_setfield(L, -2, "MarkItemInteracted");
     lua_pushcfunction(L, LuaTimedTooltipSetColors);             lua_setfield(L, -2, "SetColors");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "SetFontScalePolicy");
@@ -5054,6 +5063,7 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTimedTooltipSetSuppressAfterInteraction);  lua_setfield(L, -2, "set_suppress_after_interaction");
     lua_pushcfunction(L, LuaTimedTooltipSetDismissCooldown);           lua_setfield(L, -2, "set_dismiss_cooldown");
     lua_pushcfunction(L, LuaTimedTooltipSetPinClickToggled);           lua_setfield(L, -2, "set_pin_click_toggled");
+    lua_pushcfunction(L, LuaTimedTooltipSetClickPinTimeoutMultiplier); lua_setfield(L, -2, "set_click_pin_timeout_multiplier");
     lua_pushcfunction(L, LuaTimedTooltipMarkItemInteracted);           lua_setfield(L, -2, "mark_item_interacted");
     lua_pushcfunction(L, LuaTimedTooltipSetColors);             lua_setfield(L, -2, "set_colors");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "set_font_scale_policy");
