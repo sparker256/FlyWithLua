@@ -1796,217 +1796,213 @@ protected:
 
         const ImVec2 hostWinPos = ImGui::GetWindowPos();
         const ImVec2 hostWinSize = ImGui::GetWindowSize();
-        ImVec4 solidPopupBg = ImGui::GetStyleColorVec4(ImGuiCol_PopupBg);
-        solidPopupBg.w = 1.0f;
 
-        // First-class ImGee hover-latching menu strip for Quarantine, Run File, and Scripts:
-        // handles automatic carets (showCaret + flipCaretOnOpen), sibling hover-switching,
-        // muscle-memory toggle-close, active styling, and anchored popups with zero custom drawing.
+        // Independent single-item ImGee MenuStrips for Quarantine, Run File, and Scripts:
+        // keeps 100% of ImGee's built-in BeginStripMenu perks (global ICON_FA_CARET_DOWN/UP,
+        // flip-on-open, auto-flush -1px border overlap, opaque backdrop over Glass, toggle-close,
+        // and MenuItemLink wheel-nav) WITHOUT accidental hover-switching across neighbor buttons!
         ImGui::MenuStripConfig stripCfg;
         stripCfg.anchor            = ImGuiPopupAnchor_BelowItem;
         stripCfg.align             = ImGuiPopupAlign_Auto;
-        stripCfg.autoSameLine      = true;
+        stripCfg.autoSameLine      = false;
         stripCfg.showCaret         = true;
         stripCfg.flipCaretOnOpen   = true;
         stripCfg.matchTriggerWidth = false;
         stripCfg.dynamicCursors    = true;
+        stripCfg.opaquePopup       = true;
 
         ImVec2 row1LastBtnMin(0.0f, 0.0f);
         ImVec2 row1LastBtnMax(0.0f, 0.0f);
 
-        ImGui::PushStyleColor(ImGuiCol_PopupBg, solidPopupBg);
-        if (ImGui::BeginMenuStrip("##DevConToolbarStrip", &stripCfg, &mToolbarStripState)) {
-            // 1. Unified Quarantine menu (toggle Developer Mode / return quarantined scripts)
-            {
-                const bool noQuarantine = (flywithlua::developer_mode != 0);
-                const size_t qtCount = gQuarantinedFiles.size();
-                char qtBtnLabel[64];
-                if (qtCount > 0) {
-                    std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine (%zu)###QtMenuBtn", qtCount);
-                } else if (noQuarantine) {
-                    std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: Off###QtMenuBtn");
-                } else {
-                    std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: On###QtMenuBtn");
-                }
+        // 1. Unified Quarantine menu (toggle Developer Mode / return quarantined scripts)
+        if (ImGui::BeginMenuStrip("##DevConQtStrip", &stripCfg, &mQtStripState)) {
+            const bool noQuarantine = (flywithlua::developer_mode != 0);
+            const size_t qtCount = gQuarantinedFiles.size();
+            char qtBtnLabel[64];
+            if (qtCount > 0) {
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine (%zu)###QtMenuBtn", qtCount);
+            } else if (noQuarantine) {
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: Off###QtMenuBtn");
+            } else {
+                std::snprintf(qtBtnLabel, sizeof(qtBtnLabel), "Quarantine: On###QtMenuBtn");
+            }
 
-                std::ostringstream qtTip;
-                qtTip << "**Script Quarantine Control**  "
-                      << (noQuarantine ? "<badge=warning>OFF (Dev Mode)</badge>"
-                                       : "<pill bg=#555B66 fg=#F0F2F5>ON (Auto)</pill>")
-                      << "\n\nClick to toggle auto-quarantine (`DeveloperMode`) or return quarantined `.lua` files back to `Scripts/`.";
+            std::ostringstream qtTip;
+            qtTip << "**Script Quarantine Control**  "
+                  << (noQuarantine ? "<badge=warning>OFF (Dev Mode)</badge>"
+                                   : "<pill bg=#555B66 fg=#F0F2F5>ON (Auto)</pill>")
+                  << "\n\nClick to toggle auto-quarantine (`DeveloperMode`) or return quarantined `.lua` files back to `Scripts/`.";
+            if (qtCount > 0) {
+                qtTip << "\n\n**Currently quarantined (" << qtCount << "):**";
+                const size_t showN = std::min(qtCount, static_cast<size_t>(8));
+                for (size_t i = 0; i < showN; ++i) {
+                    qtTip << "\n* `" << gQuarantinedFiles[i] << "`";
+                }
+                if (qtCount > showN) {
+                    qtTip << "\n* *...and " << (qtCount - showN) << " more*";
+                }
+            } else {
+                qtTip << "\n\n*(No scripts currently in Quarantine.)*";
+            }
+            const std::string qtTipStr = qtTip.str();
+
+            int qtPushedCols = 0;
+            if (qtCount > 0) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.42f, 0.08f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.52f, 0.12f, 1.0f));
+                qtPushedCols = 2;
+            } else if (noQuarantine) {
+                // Soft caution amber: safety guard bypassed in Developer Mode (visible without shouting)
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.52f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.44f, 0.13f, 0.70f));
+                qtPushedCols = 2;
+            }
+
+            const bool qtOpen = ImGui::BeginStripMenu(qtBtnLabel, qtTipStr.c_str());
+            if (qtPushedCols > 0) {
+                ImGui::PopStyleColor(qtPushedCols);
+            }
+            if (qtOpen) {
+                if (smallFont) ImGui::PushFont(smallFont);
+                bool devNoQt = (flywithlua::developer_mode != 0);
+                if (ImGui::ToggleButton("Disable auto-quarantine (Developer Mode)##QtDevMode", &devNoQt)) {
+                    flywithlua::developer_mode = devNoQt ? 1 : 0;
+                    SyncDeveloperModeMenu();
+                    bool saved = flywithlua::scu::UpdatePrefInIniFile("DeveloperMode", devNoQt ? "1" : "0");
+                    AppendEntryInternal(
+                        std::string("Developer Mode (Auto-Quarantine OFF) ") +
+                            (devNoQt ? "ENABLED" : "DISABLED") +
+                            (saved ? " -- saved to fwl_prefs.ini." : " -- active for this session."),
+                        LogSeverity::Info, false);
+                }
+                if (devNoQt) {
+                    ImGui::TimedTooltip::TextMD(
+                        "**Auto-Quarantine is Currently OFF**  <badge=warning>DEV MODE</badge>\n\n"
+                        "Broken scripts stay in `Scripts/` so you can edit and hit **Reload Scripts** immediately, and reload TTS notices are silenced.\n\n"
+                        "Click to turn normal auto-quarantine protection back **ON**.");
+                } else {
+                    ImGui::TimedTooltip::TextMD(
+                        "**Auto-Quarantine is Currently ON**  <pill bg=#555B66 fg=#F0F2F5>NORMAL</pill>\n\n"
+                        "Crashing scripts are automatically moved to `Scripts (Quarantine)/` so remaining scripts keep running.\n\n"
+                        "Click to turn auto-quarantine **OFF** (Developer Mode) while developing or debugging scripts.");
+                }
+                ImGui::TextDisabled("Leaves broken scripts in Scripts/ so you can edit & reload immediately.");
+                ImGui::Separator();
+
+                char retLbl[64];
                 if (qtCount > 0) {
-                    qtTip << "\n\n**Currently quarantined (" << qtCount << "):**";
-                    const size_t showN = std::min(qtCount, static_cast<size_t>(8));
+                    std::snprintf(retLbl, sizeof(retLbl), "Return All Quarantined Scripts (%zu) & Reload", qtCount);
+                } else {
+                    std::snprintf(retLbl, sizeof(retLbl), "No Scripts Currently in Quarantine");
+                }
+                ImGui::BeginDisabled(qtCount == 0);
+                if (ImGui::ButtonLink(retLbl)) {
+                    gPendingAction = PendingAction::ReturnQuarantined;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+
+                if (qtCount > 0) {
+                    ImGui::Spacing();
+                    const size_t showN = std::min(qtCount, static_cast<size_t>(10));
                     for (size_t i = 0; i < showN; ++i) {
-                        qtTip << "\n* `" << gQuarantinedFiles[i] << "`";
+                        ImGui::BulletText("%s", gQuarantinedFiles[i].c_str());
                     }
                     if (qtCount > showN) {
-                        qtTip << "\n* *...and " << (qtCount - showN) << " more*";
+                        ImGui::TextDisabled("...and %zu more", qtCount - showN);
                     }
-                } else {
-                    qtTip << "\n\n*(No scripts currently in Quarantine.)*";
-                }
-                const std::string qtTipStr = qtTip.str();
-
-                int qtPushedCols = 0;
-                if (qtCount > 0) {
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.42f, 0.08f, 1.0f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.52f, 0.12f, 1.0f));
-                    qtPushedCols = 2;
-                } else if (noQuarantine) {
-                    // Soft caution amber: safety guard bypassed in Developer Mode (visible without shouting)
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.52f));
-                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.44f, 0.13f, 0.70f));
-                    qtPushedCols = 2;
                 }
 
-                ImGui::SetNextWindowBgAlpha(1.0f);
-                const bool qtOpen = ImGui::BeginStripMenu(qtBtnLabel, qtTipStr.c_str());
-                if (qtPushedCols > 0) {
-                    ImGui::PopStyleColor(qtPushedCols);
-                }
-                if (qtOpen) {
-                    if (smallFont) ImGui::PushFont(smallFont);
-                    bool devNoQt = (flywithlua::developer_mode != 0);
-                    if (ImGui::ToggleButton("Disable auto-quarantine (Developer Mode)##QtDevMode", &devNoQt)) {
-                        flywithlua::developer_mode = devNoQt ? 1 : 0;
-                        SyncDeveloperModeMenu();
-                        bool saved = flywithlua::scu::UpdatePrefInIniFile("DeveloperMode", devNoQt ? "1" : "0");
-                        AppendEntryInternal(
-                            std::string("Developer Mode (Auto-Quarantine OFF) ") +
-                                (devNoQt ? "ENABLED" : "DISABLED") +
-                                (saved ? " -- saved to fwl_prefs.ini." : " -- active for this session."),
-                            LogSeverity::Info, false);
-                    }
-                    if (devNoQt) {
-                        ImGui::TimedTooltip::TextMD(
-                            "**Auto-Quarantine is Currently OFF**  <badge=warning>DEV MODE</badge>\n\n"
-                            "Broken scripts stay in `Scripts/` so you can edit and hit **Reload Scripts** immediately, and reload TTS notices are silenced.\n\n"
-                            "Click to turn normal auto-quarantine protection back **ON**.");
-                    } else {
-                        ImGui::TimedTooltip::TextMD(
-                            "**Auto-Quarantine is Currently ON**  <pill bg=#555B66 fg=#F0F2F5>NORMAL</pill>\n\n"
-                            "Crashing scripts are automatically moved to `Scripts (Quarantine)/` so remaining scripts keep running.\n\n"
-                            "Click to turn auto-quarantine **OFF** (Developer Mode) while developing or debugging scripts.");
-                    }
-                    ImGui::TextDisabled("Leaves broken scripts in Scripts/ so you can edit & reload immediately.");
-                    ImGui::Separator();
-
-                    char retLbl[64];
-                    if (qtCount > 0) {
-                        std::snprintf(retLbl, sizeof(retLbl), "Return All Quarantined Scripts (%zu) & Reload", qtCount);
-                    } else {
-                        std::snprintf(retLbl, sizeof(retLbl), "No Scripts Currently in Quarantine");
-                    }
-                    ImGui::BeginDisabled(qtCount == 0);
-                    if (ImGui::ButtonLink(retLbl)) {
-                        gPendingAction = PendingAction::ReturnQuarantined;
-                        ImGui::CloseCurrentPopup();
-                    }
-                    ImGui::EndDisabled();
-
-                    if (qtCount > 0) {
-                        ImGui::Spacing();
-                        const size_t showN = std::min(qtCount, static_cast<size_t>(10));
-                        for (size_t i = 0; i < showN; ++i) {
-                            ImGui::BulletText("%s", gQuarantinedFiles[i].c_str());
-                        }
-                        if (qtCount > showN) {
-                            ImGui::TextDisabled("...and %zu more", qtCount - showN);
-                        }
-                    }
-
-                    ImGui::Separator();
-                    ImGui::TextDisabled("Changes take effect and are saved immediately to fwl_prefs.ini.");
-                    if (smallFont) ImGui::PopFont();
-                    ImGui::EndStripMenu();
-                } else if (GImGui) {
-                    GImGui->NextWindowData.ClearFlags();
-                }
+                ImGui::Separator();
+                ImGui::TextDisabled("Changes take effect and are saved immediately to fwl_prefs.ini.");
+                if (smallFont) ImGui::PopFont();
+                ImGui::EndStripMenu();
             }
+            ImGui::EndMenuStrip();
+        }
 
-            // 2. Run File... menu (ImGee MenuItemLink entries with native wheel-nav & Lens tooltips)
-            {
-                static const char* kRunFileTip =
-                    "**Run a Lua Script File**\n\n"
-                    "Browse and run any `.lua` or `.fwl` script directly inside the running Lua VM.\n\n"
-                    "If the script is lazy (registers a macro) or already loaded, **Run File** automatically opens or brings its window to front!";
+        // 2. Run File... menu (ImGee MenuItemLink entries with native wheel-nav & Lens tooltips)
+        ImGui::SameLine();
+        if (ImGui::BeginMenuStrip("##DevConRfStrip", &stripCfg, &mRfStripState)) {
+            static const char* kRunFileTip =
+                "**Run a Lua Script File**\n\n"
+                "Browse and run any `.lua` or `.fwl` script directly inside the running Lua VM.\n\n"
+                "If the script is lazy (registers a macro) or already loaded, **Run File** automatically opens or brings its window to front!";
 
-                ImGui::SetNextWindowBgAlpha(1.0f);
-                const bool rfOpen = ImGui::BeginStripMenu("Run File###RunFileMenuBtn", kRunFileTip);
-                if (rfOpen) {
-                    if (smallFont) ImGui::PushFont(smallFont);
-                    ImGui::TextDisabled("Open Lua Script Browser In:");
-                    ImGui::Separator();
+            if (ImGui::BeginStripMenu("Run File###RunFileMenuBtn", kRunFileTip)) {
+                if (smallFont) ImGui::PushFont(smallFont);
+                ImGui::TextDisabled("Open Lua Script Browser In:");
+                ImGui::Separator();
 
-                    auto openBrowserIn = [&](const std::filesystem::path& dirPath) {
-                        std::error_code ec;
-                        if (std::filesystem::exists(dirPath, ec) && std::filesystem::is_directory(dirPath, ec)) {
-                            mRunFileStartDir = dirPath.string();
-                        } else if (!flywithlua::pluginMainDir.empty()) {
-                            mRunFileStartDir = std::filesystem::path(flywithlua::pluginMainDir).string();
-                        } else {
-                            mRunFileStartDir = ".";
-                        }
-                        mRunFileDialogOpen = true;
-                        ImGui::CloseCurrentPopup();
-                    };
-
-                    const std::filesystem::path mainDir(flywithlua::pluginMainDir);
-                    const std::filesystem::path scriptsDir  = mainDir / "Scripts";
-                    const std::filesystem::path disabledDir = mainDir / "Scripts (disabled)";
-                    const std::filesystem::path legacyDir   = disabledDir / "Legacy_OpenGL";
-
-                    if (ImGui::MenuItemLink("Scripts (disabled)/ ...##RunFileDisabled")) {
-                        openBrowserIn(disabledDir);
-                    }
-                    ImGui::TimedTooltip::TextMD("Browse demo scripts in `Scripts (disabled)/` and run one safely via `run_script()`.");
-
-                    if (ImGui::MenuItemLink("Scripts/ ...##RunFileActive")) {
-                        openBrowserIn(scriptsDir);
-                    }
-                    ImGui::TimedTooltip::TextMD("Browse active scripts in `Scripts/` (opens or focuses already-loaded scripts without re-running).");
-
-                    int xpVer = 0, sdkVer = 0;
-                    XPLMHostApplicationID hostId = xplm_Host_Unknown;
-                    XPLMGetVersions(&xpVer, &sdkVer, &hostId);
+                auto openBrowserIn = [&](const std::filesystem::path& dirPath) {
                     std::error_code ec;
-                    if (xpVer < 12000 && std::filesystem::exists(legacyDir, ec) && std::filesystem::is_directory(legacyDir, ec)) {
-                        if (ImGui::MenuItemLink("Scripts (disabled)/Legacy_OpenGL/ ...##RunFileLegacy")) {
-                            openBrowserIn(legacyDir);
-                        }
-                        ImGui::TimedTooltip::TextMD("Browse archived legacy OpenGL & plain floating-window demos.");
+                    if (std::filesystem::exists(dirPath, ec) && std::filesystem::is_directory(dirPath, ec)) {
+                        mRunFileStartDir = dirPath.string();
+                    } else if (!flywithlua::pluginMainDir.empty()) {
+                        mRunFileStartDir = std::filesystem::path(flywithlua::pluginMainDir).string();
+                    } else {
+                        mRunFileStartDir = ".";
                     }
+                    mRunFileDialogOpen = true;
+                    ImGui::CloseCurrentPopup();
+                };
 
-                    ImGui::Separator();
-                    if (ImGui::MenuItemLink("FlyWithLua Folder/ ...##RunFileRoot")) {
-                        openBrowserIn(mainDir);
-                    }
-                    ImGui::TimedTooltip::TextMD("Browse from the top-level `Resources/plugins/FlyWithLua/` directory.");
+                const std::filesystem::path mainDir(flywithlua::pluginMainDir);
+                const std::filesystem::path scriptsDir  = mainDir / "Scripts";
+                const std::filesystem::path disabledDir = mainDir / "Scripts (disabled)";
+                const std::filesystem::path legacyDir   = disabledDir / "Legacy_OpenGL";
 
-                    char sysPathBuf[1024] = {0};
-                    XPLMGetSystemPath(sysPathBuf);
-                    std::string sysPathStr(sysPathBuf);
-                    while (sysPathStr.size() > 1 && (sysPathStr.back() == '/' || sysPathStr.back() == '\\')) {
-                        if (sysPathStr.size() == 3 && sysPathStr[1] == ':') break;
-                        sysPathStr.pop_back();
-                    }
-                    if (!sysPathStr.empty()) {
-                        const std::filesystem::path xpRootDir(sysPathStr);
-                        if (ImGui::MenuItemLink("X-Plane Folder/ ...##RunFileXPRoot")) {
-                            openBrowserIn(xpRootDir);
-                        }
-                        ImGui::TimedTooltip::TextMD("Browse from the top-level X-Plane root folder (e.g. to reach Aircraft or other folders).");
-                    }
-
-                    if (smallFont) ImGui::PopFont();
-                    ImGui::EndStripMenu();
-                } else if (GImGui) {
-                    GImGui->NextWindowData.ClearFlags();
+                if (ImGui::MenuItemLink("Scripts (disabled)/ ...##RunFileDisabled")) {
+                    openBrowserIn(disabledDir);
                 }
-            }
+                ImGui::TimedTooltip::TextMD("Browse demo scripts in `Scripts (disabled)/` and run one safely via `run_script()`.");
 
-            // 3. Loaded Scripts menu (compact single-line tabular rows, collapsible zippies, Run Command, Batch Skip/Load)
+                if (ImGui::MenuItemLink("Scripts/ ...##RunFileActive")) {
+                    openBrowserIn(scriptsDir);
+                }
+                ImGui::TimedTooltip::TextMD("Browse active scripts in `Scripts/` (opens or focuses already-loaded scripts without re-running).");
+
+                int xpVer = 0, sdkVer = 0;
+                XPLMHostApplicationID hostId = xplm_Host_Unknown;
+                XPLMGetVersions(&xpVer, &sdkVer, &hostId);
+                std::error_code ec;
+                if (xpVer < 12000 && std::filesystem::exists(legacyDir, ec) && std::filesystem::is_directory(legacyDir, ec)) {
+                    if (ImGui::MenuItemLink("Scripts (disabled)/Legacy_OpenGL/ ...##RunFileLegacy")) {
+                        openBrowserIn(legacyDir);
+                    }
+                    ImGui::TimedTooltip::TextMD("Browse archived legacy OpenGL & plain floating-window demos.");
+                }
+
+                ImGui::Separator();
+                if (ImGui::MenuItemLink("FlyWithLua Folder/ ...##RunFileRoot")) {
+                    openBrowserIn(mainDir);
+                }
+                ImGui::TimedTooltip::TextMD("Browse from the top-level `Resources/plugins/FlyWithLua/` directory.");
+
+                char sysPathBuf[1024] = {0};
+                XPLMGetSystemPath(sysPathBuf);
+                std::string sysPathStr(sysPathBuf);
+                while (sysPathStr.size() > 1 && (sysPathStr.back() == '/' || sysPathStr.back() == '\\')) {
+                    if (sysPathStr.size() == 3 && sysPathStr[1] == ':') break;
+                    sysPathStr.pop_back();
+                }
+                if (!sysPathStr.empty()) {
+                    const std::filesystem::path xpRootDir(sysPathStr);
+                    if (ImGui::MenuItemLink("X-Plane Folder/ ...##RunFileXPRoot")) {
+                        openBrowserIn(xpRootDir);
+                    }
+                    ImGui::TimedTooltip::TextMD("Browse from the top-level X-Plane root folder (e.g. to reach Aircraft or other folders).");
+                }
+
+                if (smallFont) ImGui::PopFont();
+                ImGui::EndStripMenu();
+            }
+            ImGui::EndMenuStrip();
+        }
+
+        // 3. Loaded Scripts menu (compact single-line tabular rows, collapsible zippies, Run Command, Batch Skip/Load)
+        ImGui::SameLine();
+        if (ImGui::BeginMenuStrip("##DevConScStrip", &stripCfg, &mScStripState)) {
             {
                 const auto loadedAll = flywithlua::GetLoadedScriptSummaries();
                 const auto skippedList = flywithlua::GetSessionSkippedScripts();
@@ -2093,21 +2089,31 @@ protected:
                     return text.substr(0, cut) + kEllipsis;
                 };
 
-                // Compute tight natural width & dynamic max height stopping cleanly above the bottom lua> bar
+                // Compute tight natural width & dynamic max height stopping cleanly above the bottom lua> bar,
+                // automatically flipping to right-alignment against the Scripts button whenever left-aligning
+                // would clip past the right edge of the Console window!
                 const float hostLeft   = hostWinPos.x + 8.0f;
                 const float hostRight  = hostWinPos.x + hostWinSize.x - 8.0f;
-                const float estBtnBotY = (!mToolbarStripState._slots_prev.empty())
-                                             ? mToolbarStripState._slots_prev.back().rect_max.y
+                const float scPrevMinX = (!mScStripState._slots_prev.empty())
+                                             ? mScStripState._slots_prev.back().rect_min.x
+                                             : ImGui::GetCursorScreenPos().x;
+                const float scPrevMaxX = (!mScStripState._slots_prev.empty())
+                                             ? mScStripState._slots_prev.back().rect_max.x
+                                             : (scPrevMinX + 90.0f);
+                const float estBtnBotY = (!mScStripState._slots_prev.empty())
+                                             ? mScStripState._slots_prev.back().rect_max.y
                                              : (ImGui::GetCursorScreenPos().y + ImGui::GetFrameHeight());
-                const float estPopY    = estBtnBotY + ImGui::GetStyle().ItemSpacing.y;
+                const float estPopY    = estBtnBotY - 1.0f;
                 float hostBottom       = hostWinPos.y + hostWinSize.y - 8.0f;
                 if (mShowRepl && mLastReplRectMin.y > estPopY + 120.0f) {
                     hostBottom = std::min(hostBottom, mLastReplRectMin.y - 10.0f);
                 }
                 const float availTotalH = std::max(120.0f, hostBottom - estPopY);
-                const float maxAllowedW = std::max(320.0f, hostRight - hostLeft);
+                const float maxAllowedW = std::max(300.0f, hostRight - hostLeft);
+                const float roomRight   = std::max(0.0f, hostRight - scPrevMinX);
+                const float roomLeft    = std::max(0.0f, scPrevMaxX - hostLeft);
 
-                float maxNamePx = 150.0f;
+                float maxNamePx = 140.0f;
                 float maxDescPx = 0.0f;
                 bool anyFocusAndClose = false;
                 bool anyHasAction = false;
@@ -2152,13 +2158,22 @@ protected:
                 if (smallFont) ImGui::PopFont();
 
                 const float actionsColW = anyFocusAndClose ? 98.0f : (anyHasCmdsMenu ? 74.0f : (anyHasAction ? 54.0f : 0.0f));
-                const float nameCapW    = std::min(320.0f, maxAllowedW * 0.54f);
-                const float nameColW    = std::min(maxNamePx, nameCapW);
-                const float descCapW    = std::min(210.0f, std::max(0.0f, maxAllowedW - nameColW - actionsColW - 56.0f));
-                const float descColW    = (maxDescPx > 0.0f) ? std::min(maxDescPx, descCapW) : 0.0f;
-                const float naturalW    = nameColW + (descColW > 0.0f ? (descColW + 10.0f) : 0.0f) + actionsColW + 44.0f;
-                const float skippedMinW = (minSkippedNamePx > 0.0f) ? (minSkippedNamePx + 156.0f) : 0.0f;
-                const float popW        = std::min(maxAllowedW, std::max(340.0f, std::max(naturalW, skippedMinW)));
+                const float desiredNameW = std::min(maxNamePx, 290.0f);
+                const float desiredDescW = (maxDescPx > 0.0f) ? std::min(maxDescPx, 200.0f) : 0.0f;
+                const float desiredW     = std::max(340.0f,
+                                                    std::max(desiredNameW + (desiredDescW > 0.0f ? (desiredDescW + 10.0f) : 0.0f) + actionsColW + 44.0f,
+                                                             (minSkippedNamePx > 0.0f) ? (minSkippedNamePx + 156.0f) : 0.0f));
+
+                const bool useRightAlign = (roomRight < desiredW) && (roomLeft > roomRight);
+                const float sideBudgetW  = std::max(280.0f, std::min(maxAllowedW, useRightAlign ? roomLeft : roomRight));
+                const float popW         = std::min(sideBudgetW, desiredW);
+                const float nameCapW     = std::min(290.0f, std::max(140.0f, popW - actionsColW - (desiredDescW > 0.0f ? 150.0f : 44.0f)));
+                const float nameColW     = std::min(maxNamePx, nameCapW);
+                const float descColW     = (desiredDescW > 0.0f)
+                                               ? std::max(0.0f, std::min(desiredDescW, popW - nameColW - actionsColW - 44.0f))
+                                               : 0.0f;
+                const int scAlignOverride = useRightAlign ? static_cast<int>(ImGuiPopupAlign_Right)
+                                                          : static_cast<int>(ImGuiPopupAlign_Left);
 
                 int scPushedCols = 0;
                 if (skippedCount > 0) {
@@ -2168,9 +2183,8 @@ protected:
                 }
 
                 ImGui::SetNextWindowSizeConstraints(ImVec2(popW, 0.0f), ImVec2(popW, availTotalH));
-                ImGui::SetNextWindowBgAlpha(1.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-                const bool scOpen = ImGui::BeginStripMenu(scBtnLabel, scTipStr.c_str());
+                const bool scOpen = ImGui::BeginStripMenu(scBtnLabel, scTipStr.c_str(), true, 0.0f, -1, scAlignOverride);
                 ImGui::PopStyleVar();
                 if (scPushedCols > 0) {
                     ImGui::PopStyleColor(scPushedCols);
@@ -2475,7 +2489,6 @@ protected:
                                                 ImGui::GetColorU32(ImGuiCol_Text),
                                                 subOpen ? ImGuiDir_Up : ImGuiDir_Down, fontSz, 0.80f);
                                             ImGui::TimedTooltip::TextMD("Pick one of this script's **%zu** registered commands to run.", cmdCount);
-                                            ImGui::SetNextWindowBgAlpha(1.0f);
                                             if (ImGui::BeginAnchoredPopup("##ScCmdSubPopup")) {
                                                 ImGui::TextDisabled("Run Command:");
                                                 ImGui::Separator();
@@ -2700,13 +2713,12 @@ protected:
                 }
             }
 
-            if (!mToolbarStripState._slots_curr.empty()) {
-                row1LastBtnMin = mToolbarStripState._slots_curr.back().rect_min;
-                row1LastBtnMax = mToolbarStripState._slots_curr.back().rect_max;
+            if (!mScStripState._slots_curr.empty()) {
+                row1LastBtnMin = mScStripState._slots_curr.back().rect_min;
+                row1LastBtnMax = mScStripState._slots_curr.back().rect_max;
             }
             ImGui::EndMenuStrip();
         }
-        ImGui::PopStyleColor();
 
         // Right-aligned display mode toggles on Row 1: (*) Auto-scroll   (*) Wrap (flush right)
         {
@@ -4882,7 +4894,9 @@ private:
     bool mSecManualOpen = true;
     bool mSecSkippedOpen = true;
     bool mSecInternalsOpen = false;
-    ImGui::MenuStripState mToolbarStripState;
+    ImGui::MenuStripState mQtStripState;
+    ImGui::MenuStripState mRfStripState;
+    ImGui::MenuStripState mScStripState;
     std::string mPendingScrollToSection;
     std::unordered_set<std::string> mPendingSkipKeys;
     std::unordered_set<std::string> mPendingEnableKeys;

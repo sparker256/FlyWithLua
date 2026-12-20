@@ -3242,12 +3242,27 @@ static int LuaSetDefaultPulldownCaret(lua_State* L) {
 // 11. Directional Popup Anchoring & Menu Placement
 // ----------------------------------------------------------------------------
 
+static int LuaSetDefaultPopupAnchorGap(lua_State* L) {
+    float gap = FLT_MAX;
+    if (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) {
+        gap = static_cast<float>(luaL_checknumber(L, 1));
+    }
+    ImGui::SetDefaultPopupAnchorGap(gap);
+    return 0;
+}
+
+static int LuaGetDefaultPopupAnchorGap(lua_State* L) {
+    lua_pushnumber(L, ImGui::GetDefaultPopupAnchorGap());
+    return 1;
+}
+
 static int LuaOpenPopupAtItem(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.OpenPopupAtItem");
     const char* str_id = luaL_checkstring(L, 1);
     ImGuiPopupAnchor anchor = ImGuiPopupAnchor_Auto;
     ImGuiPopupAlign align_mode = ImGuiPopupAlign_Auto;
     ImGuiPopupFlags flags = 0;
+    float anchor_gap_y = FLT_MAX;
 
     int top = lua_gettop(L);
     if (top >= 2 && !lua_isnil(L, 2)) {
@@ -3259,8 +3274,11 @@ static int LuaOpenPopupAtItem(lua_State* L) {
     if (top >= 4 && !lua_isnil(L, 4)) {
         flags = static_cast<ImGuiPopupFlags>(lua_tointeger(L, 4));
     }
+    if (top >= 5 && !lua_isnil(L, 5)) {
+        anchor_gap_y = static_cast<float>(lua_tonumber(L, 5));
+    }
 
-    bool opened = ImGui::OpenPopupAtItem(str_id, anchor, align_mode, flags);
+    bool opened = ImGui::OpenPopupAtItem(str_id, anchor, align_mode, flags, anchor_gap_y);
     lua_pushboolean(L, opened);
     return 1;
 }
@@ -3294,10 +3312,15 @@ static int LuaBeginAnchoredPopup(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.BeginAnchoredPopup");
     const char* str_id = luaL_checkstring(L, 1);
     ImGuiWindowFlags flags = 0;
-    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+    bool opaque_popup = true;
+    int top = lua_gettop(L);
+    if (top >= 2 && !lua_isnil(L, 2)) {
         flags = static_cast<ImGuiWindowFlags>(lua_tointeger(L, 2));
     }
-    bool open = ImGui::BeginAnchoredPopup(str_id, flags);
+    if (top >= 3 && !lua_isnil(L, 3)) {
+        opaque_popup = (lua_toboolean(L, 3) != 0);
+    }
+    bool open = ImGui::BeginAnchoredPopup(str_id, flags, opaque_popup);
     lua_pushboolean(L, open);
     return 1;
 }
@@ -3362,6 +3385,8 @@ static int LuaBeginMenuStrip(lua_State* L) {
         readBool("flip_caret_on_open", "flipCaretOnOpen", cfg.flipCaretOnOpen);
         readBool("match_trigger_width", "matchTriggerWidth", cfg.matchTriggerWidth);
         readBool("dynamic_cursors", "dynamicCursors", cfg.dynamicCursors);
+        readFloat("anchor_gap_y", "anchorGapY", cfg.anchorGapY);
+        readBool("opaque_popup", "opaquePopup", cfg.opaquePopup);
     }
 
     bool ok = ImGui::BeginMenuStrip(str_id, has_cfg ? &cfg : nullptr);
@@ -5541,6 +5566,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaSetDefaultPulldownCaret);    lua_setfield(L, -2, "set_default_pulldown_caret");
 
     // 11. Directional Popup Anchoring & Menu Placement
+    lua_pushcfunction(L, LuaSetDefaultPopupAnchorGap);   lua_setfield(L, -2, "SetDefaultPopupAnchorGap");
+    lua_pushcfunction(L, LuaSetDefaultPopupAnchorGap);   lua_setfield(L, -2, "set_default_popup_anchor_gap");
+    lua_pushcfunction(L, LuaGetDefaultPopupAnchorGap);   lua_setfield(L, -2, "GetDefaultPopupAnchorGap");
+    lua_pushcfunction(L, LuaGetDefaultPopupAnchorGap);   lua_setfield(L, -2, "get_default_popup_anchor_gap");
     lua_pushcfunction(L, LuaOpenPopupAtItem);            lua_setfield(L, -2, "OpenPopupAtItem");
     lua_pushcfunction(L, LuaOpenPopupAtItem);            lua_setfield(L, -2, "open_popup_at_item");
     lua_pushcfunction(L, LuaOpenPopupAtPos);             lua_setfield(L, -2, "OpenPopupAtPos");
