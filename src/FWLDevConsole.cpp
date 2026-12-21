@@ -2366,14 +2366,15 @@ protected:
                                     const std::string chkLabel = shownName + "###ScChk";
 
                                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
-                                    if (!enabled) {
+                                    const bool pushedSkipCol = !enabled;
+                                    if (pushedSkipCol) {
                                         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.72f, 0.30f, 0.90f));
                                     }
                                     if (ImGui::MouseWheelCheckbox(chkLabel.c_str(), &enabled)) {
                                         if (enabled) mPendingSkipKeys.erase(s.key);
                                         else mPendingSkipKeys.insert(s.key);
                                     }
-                                    if (!enabled) {
+                                    if (pushedSkipCol) {
                                         ImGui::PopStyleColor();
                                     }
                                     ImGui::PopStyleVar();
