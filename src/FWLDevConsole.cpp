@@ -2226,8 +2226,8 @@ protected:
                         return wide ? &darkCardWideTipCfg : &darkCardTipCfg;
                     };
 
-                    // Helper to format rich relative-path + colorized macros + 2-col GFM commands table for a script row
-                    auto buildScriptTooltip = [](const flywithlua::LoadedScriptSummary& s, bool allowSkipHint, bool isEnabled) -> std::string {
+                    // Helper to format the body Markdown (below the filleted index-card title tab + path row)
+                    auto buildScriptTooltipBody = [](const flywithlua::LoadedScriptSummary& s, bool allowSkipHint, bool isEnabled) -> std::string {
                         auto escapeMd = [](const std::string& raw, bool escapePipe) -> std::string {
                             std::string out;
                             out.reserve(raw.size());
@@ -2241,24 +2241,24 @@ protected:
                             return out;
                         };
                         std::ostringstream st;
-                        const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
-                        const char* macroColor   = isEnabled ? "#0B5D4A" : "#5EEAD4";
+                        bool hasPrior = false;
+                        auto addGap = [&]() {
+                            if (hasPrior) st << "\n\n";
+                            hasPrior = true;
+                        };
+                        const char* macroPillBg  = isEnabled ? "#0F6B5B" : "#0D7A6D";
                         const char* cmdDescColor = isEnabled ? "#881337" : "#FDA4AF";
 
-                        st << "**" << s.displayName << "**";
-                        if (s.visibleWindowCount > 0) {
-                            st << "  <badge=success>WINDOW OPEN</badge> (" << s.visibleWindowCount << " visible)";
-                        } else if (s.totalWindowCount > 0) {
-                            st << "  <pill bg=#555B66 fg=#F0F2F5>WINDOW HIDDEN</pill>";
-                        }
-                        st << "\n`" << shortPath << "`";
-
                         if (s.macros.size() == 1) {
-                            st << "\n\n**Macro:** <color=" << macroColor << "><b>" << escapeMd(s.macros[0], false) << "</b></color>";
+                            addGap();
+                            st << "**Macro:** <b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
+                               << escapeMd(s.macros[0], false) << "</pill></b>";
                         } else if (s.macros.size() > 1) {
-                            st << "\n\n**Macros:**";
+                            addGap();
+                            st << "**Macros:**";
                             for (const auto& m : s.macros) {
-                                st << "\n* <color=" << macroColor << "><b>" << escapeMd(m, false) << "</b></color>";
+                                st << " <b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
+                                   << escapeMd(m, false) << "</pill></b>";
                             }
                         }
 
@@ -2272,7 +2272,8 @@ protected:
                             }
                             const size_t showN = std::min<size_t>(s.commandInfos.size(), 12);
                             if (hasAnyDesc) {
-                                st << "\n\n| Command | Description |\n| :--- | :--- |";
+                                addGap();
+                                st << "| Command | Description |\n| :--- | :--- |";
                                 for (size_t ci = 0; ci < showN; ++ci) {
                                     const auto& c = s.commandInfos[ci];
                                     st << "\n| `" << escapeMd(c.name, true) << "` | ";
@@ -2285,7 +2286,8 @@ protected:
                                     st << "\n\n*...and " << (s.commandInfos.size() - showN) << " more*";
                                 }
                             } else {
-                                st << "\n\n**Commands:**";
+                                addGap();
+                                st << "**Commands:**";
                                 for (size_t ci = 0; ci < showN; ++ci) {
                                     st << "\n* `" << s.commandInfos[ci].name << "`";
                                 }
@@ -2294,7 +2296,8 @@ protected:
                                 }
                             }
                         } else if (!s.commands.empty()) {
-                            st << "\n\n**Commands:**";
+                            addGap();
+                            st << "**Commands:**";
                             const size_t showN = std::min<size_t>(s.commands.size(), 12);
                             for (size_t ci = 0; ci < showN; ++ci) {
                                 st << "\n* `" << s.commands[ci] << "`";
@@ -2304,12 +2307,191 @@ protected:
                             }
                         }
                         if (allowSkipHint) {
-                            st << "\n\n"
-                               << (isEnabled
-                                       ? "Click checkbox or name to skip on **Apply & Reload** *(session only; file on disk is untouched)*."
-                                       : "Marked to skip -- click **Apply & Reload** below, or re-check to keep active.");
+                            addGap();
+                            st << (isEnabled
+                                       ? "Click to skip on **Apply & Reload** *(session only; disk untouched)*."
+                                       : "Marked to skip -- click **Apply & Reload**, or re-check to keep active.");
                         }
                         return st.str();
+                    };
+
+                    // Filleted index-card corner title tab + top-right window-state pill + Markdown body tooltip renderer
+                    auto renderInspectorCardTooltip = [&](ImGuiID tipId, bool isHov,
+                                                          const std::string& cardTitle,
+                                                          const std::string& shortPath,
+                                                          int visibleWins, int totalWins,
+                                                          const std::string& bodyMd,
+                                                          const ImGui::TimedTooltip::TooltipConfig* tipCfg,
+                                                          bool isLightCard) {
+                        // Preserve ImGee 017a9ea text-change cooldown bypass for BeginStationaryTooltipProxy:
+                        {
+                            auto& ttState = ImGui::TimedTooltip::GetTooltipStateMap()[tipId];
+                            const std::string hashKey = cardTitle + "|" + shortPath + "|" +
+                                                        std::to_string(visibleWins) + "|" + std::to_string(totalWins) + "|" +
+                                                        (isLightCard ? "L|" : "D|") + bodyMd;
+                            const ImGuiID curHash = ImHashStr(hashKey.c_str());
+                            if (isHov || ttState.is_displayed || ttState.hover_cycles > 0) {
+                                if (ttState.last_text_hash != curHash) {
+                                    ttState.last_text_hash = curHash;
+                                    ttState.last_size = ImVec2(0.0f, 0.0f);
+                                }
+                            }
+                        }
+
+                        if (!ImGui::TimedTooltip::BeginStationaryTooltipProxy(tipId, isHov, tipCfg)) {
+                            return;
+                        }
+
+                        ImDrawList* dl = ImGui::GetWindowDrawList();
+                        const ImVec2 winMin = ImGui::GetWindowPos();
+                        const ImVec2 contentOrigin = ImGui::GetCursorScreenPos();
+                        const float effScale = std::max(0.5f, ImGui::GetFontSize() / 16.0f);
+
+                        ImFont* ttBold   = ImGui::GetFont(ImGui::ImFontRole::Bold);
+                        ImFont* ttItalic = ImGui::GetFont(ImGui::ImFontRole::Italic);
+                        ImFont* ttMono   = ImGui::GetFont(ImGui::ImFontRole::Monospace);
+
+                        // Measure body Markdown cleanly using ImGee's adaptive wrap-width & unbreakable-token rules
+                        ImGui::MarkdownConfig mdCfg;
+                        if (const ImGui::MarkdownConfig* base = ImGui::GetDefaultMarkdownConfig()) {
+                            mdCfg = *base;
+                        }
+                        mdCfg.showCodeCopyButton = false;
+                        float targetW = tipCfg->default_wrap_width * effScale;
+                        const float maxW = tipCfg->max_wrap_width * effScale;
+                        float bodyW = 0.0f;
+                        if (!bodyMd.empty()) {
+                            ImGui::MarkdownConfig resolvedMd = mdCfg;
+                            ImGui::ResolveMarkdownConfigFonts(resolvedMd);
+                            const float maxTokW = ImGui::TimedTooltip::Detail::MeasureMaxUnbreakableMarkdownTokenWidth(
+                                bodyMd.c_str(), ImGui::GetFont(), resolvedMd, effScale);
+                            if (maxTokW > targetW) {
+                                targetW = std::min(std::ceil(maxTokW) + 6.0f * effScale, maxW);
+                            }
+                            ImGui::MarkdownConfig measureMd = mdCfg;
+                            measureMd.wrapWidth = -1.0f;
+                            ImVec2 rawBodySz = ImGui::MD::CalcMarkdownSize(tipId, 1, bodyMd, 0.0f, effScale, &measureMd);
+                            const float orphanLimit = std::min(targetW * 1.12f, maxW);
+                            if (rawBodySz.x <= orphanLimit) {
+                                bodyW = std::ceil(rawBodySz.x) + 4.0f * effScale;
+                                mdCfg.wrapWidth = std::min(std::max(targetW, bodyW), maxW);
+                            } else {
+                                mdCfg.wrapWidth = targetW;
+                                ImVec2 wrappedSz = ImGui::MD::CalcMarkdownSize(tipId, 2, bodyMd, targetW, effScale, &mdCfg);
+                                bodyW = std::max(targetW, std::ceil(wrappedSz.x)) + 4.0f * effScale;
+                            }
+                        }
+
+                        // Measure corner title tab, monospace path, and optional top-right status pill + caption
+                        if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
+                        const ImVec2 titleSz = ImGui::CalcTextSize(cardTitle.c_str());
+                        if (ttBold) ImGui::PopFont();
+
+                        if (ttMono) ImGui::ImGeeCompat::PushFont(ttMono);
+                        const ImVec2 pathSz = ImGui::CalcTextSize(shortPath.c_str());
+                        if (ttMono) ImGui::PopFont();
+
+                        const bool hasStatus = (visibleWins > 0 || totalWins > 0);
+                        const bool isOpenWin = (visibleWins > 0);
+                        const bool hasHiddenCaption = (hasStatus && !isOpenWin);
+                        const char* pillLabel = isOpenWin ? "WINDOW OPEN" : "WINDOW HIDDEN";
+                        const char* hiddenCaption = "Hidden by script";
+                        float pillW = 0.0f;
+                        if (hasStatus) {
+                            if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
+                            pillW = ImGui::Detail::CalcCapsuleWidth(pillLabel, true);
+                            if (ttBold) ImGui::PopFont();
+                        }
+                        ImVec2 capSz(0.0f, 0.0f);
+                        if (hasHiddenCaption) {
+                            if (ttItalic) ImGui::PushFont(ttItalic, 12.5f);
+                            capSz = ImGui::CalcTextSize(hiddenCaption);
+                            if (ttItalic) ImGui::PopFont();
+                        }
+
+                        const float tabPadR = 12.0f * effScale;
+                        const float tabPadB = 4.5f * effScale;
+                        const float tabRightX = contentOrigin.x + titleSz.x + tabPadR;
+                        const float tabBotY   = contentOrigin.y + titleSz.y + tabPadB;
+                        const float titleTabInnerW = tabRightX - contentOrigin.x;
+
+                        const float headerGap = 16.0f * effScale;
+                        const float statusBlockW = std::max(pillW, capSz.x);
+                        const float row1MinW = hasStatus ? (titleTabInnerW + headerGap + statusBlockW) : titleTabInnerW;
+                        const float row2MinW = hasHiddenCaption ? (pathSz.x + headerGap + capSz.x) : pathSz.x;
+                        const float cardInnerW = std::max(bodyW, std::max(row1MinW, row2MinW));
+                        const float rightEdgeX = contentOrigin.x + cardInnerW;
+
+                        // Draw filleted index-card corner title tab flush to top & left outer borders
+                        const float winR = ImGui::GetStyle().WindowRounding;
+                        float filletR = (winR > 1.0f) ? winR : (6.0f * effScale);
+                        filletR = std::min(filletR, std::min((tabRightX - winMin.x) * 0.45f, (tabBotY - winMin.y) * 0.45f));
+                        const ImVec4& bg = tipCfg->bg_color;
+                        const ImVec4& bd = tipCfg->border_color;
+                        const float tintT = isLightCard ? 0.17f : 0.24f;
+                        const ImVec4 tabFill(
+                            bg.x + (bd.x - bg.x) * tintT,
+                            bg.y + (bd.y - bg.y) * tintT,
+                            bg.z + (bd.z - bg.z) * tintT,
+                            1.0f);
+                        dl->AddRectFilled(
+                            ImVec2(winMin.x + 0.5f, winMin.y + 0.5f),
+                            ImVec2(tabRightX, tabBotY),
+                            ImGui::GetColorU32(tabFill),
+                            filletR,
+                            ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersBottomRight);
+                        dl->PathClear();
+                        dl->PathLineTo(ImVec2(winMin.x + 0.5f, tabBotY));
+                        dl->PathArcTo(ImVec2(tabRightX - filletR, tabBotY - filletR), filletR, 3.14159265f * 0.5f, 0.0f, 12);
+                        dl->PathLineTo(ImVec2(tabRightX, winMin.y + 0.5f));
+                        dl->PathStroke(ImGui::GetColorU32(bd), ImDrawFlags_None, 1.6f * effScale);
+
+                        // Row 1 Left: bold title inside carved index-card tab
+                        ImGui::SetCursorScreenPos(contentOrigin);
+                        if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
+                        ImGui::TextUnformatted(cardTitle.c_str());
+                        if (ttBold) ImGui::PopFont();
+
+                        // Row 1 Right: flush-right bold status pill
+                        if (hasStatus) {
+                            const ImVec4 pillBg = isOpenWin ? ImVec4(0.13f, 0.55f, 0.30f, 1.0f)
+                                                            : ImVec4(0.333f, 0.357f, 0.400f, 1.0f);
+                            const ImVec4 pillFg(0.96f, 0.98f, 1.00f, 1.0f);
+                            ImGui::SetCursorScreenPos(ImVec2(rightEdgeX - pillW, contentOrigin.y - 1.0f * effScale));
+                            if (ttBold) ImGui::ImGeeCompat::PushFont(ttBold);
+                            ImGui::Pill(pillLabel, pillBg, &pillFg);
+                            if (ttBold) ImGui::PopFont();
+                        }
+
+                        // Row 2 Left: monospace relative path neatly below the tab's filleted bottom edge
+                        const float row2Y = tabBotY + 5.0f * effScale;
+                        ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, row2Y));
+                        if (ttMono) ImGui::ImGeeCompat::PushFont(ttMono);
+                        ImGui::TextUnformatted(shortPath.c_str());
+                        if (ttMono) ImGui::PopFont();
+                        const float row2BotY = ImGui::GetItemRectMax().y;
+
+                        // Row 2 Right: tiny italic caption tucked right beneath WINDOW HIDDEN
+                        if (hasHiddenCaption) {
+                            if (ttItalic) ImGui::PushFont(ttItalic, 12.5f);
+                            const float capY = row2Y + std::max(0.0f, (row2BotY - row2Y - capSz.y) * 0.5f);
+                            ImGui::SetCursorScreenPos(ImVec2(rightEdgeX - capSz.x, capY));
+                            ImGui::TextDisabled("%s", hiddenCaption);
+                            if (ttItalic) ImGui::PopFont();
+                        }
+
+                        // Ensure card width covers full header span even when body is shorter
+                        ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, row2BotY));
+                        ImGui::Dummy(ImVec2(cardInnerW, 0.0f));
+
+                        // Body Markdown (teal Macro pill + 2-column GFM command table + tighter footer)
+                        if (!bodyMd.empty()) {
+                            ImGui::SetCursorScreenPos(ImVec2(contentOrigin.x, row2BotY + 6.0f * effScale));
+                            mdCfg.wrapWidth = cardInnerW;
+                            ImGui::MarkdownExt(bodyMd.c_str(), bodyMd.size(), &mdCfg, false);
+                        }
+
+                        ImGui::TimedTooltip::EndStationaryTooltip(tipId);
                     };
 
                     // Collapsible section ("zippie") header in crisp 15px boldFont using ImGee::DrawPulldownArrow
@@ -2453,8 +2635,13 @@ protected:
                                         ImGui::PopStyleColor();
                                     }
                                     ImGui::PopStyleVar();
-                                    const std::string tipStr = buildScriptTooltip(s, true, enabled);
-                                    ImGui::TimedTooltip::TextMD(pickRowTipCfg(s, enabled), "%s", tipStr.c_str());
+                                    const std::string tipBody = buildScriptTooltipBody(s, true, enabled);
+                                    const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
+                                    renderInspectorCardTooltip(
+                                        ImGui::GetItemID(),
+                                        ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
+                                        s.displayName, shortPath, s.visibleWindowCount, s.totalWindowCount,
+                                        tipBody, pickRowTipCfg(s, enabled), enabled);
 
                                     if (s.visibleWindowCount > 0) {
                                         ImGui::SameLine(0.0f, 5.0f);
@@ -2465,8 +2652,12 @@ protected:
                                     const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
                                     ImGui::TextColored(ImVec4(0.76f, 0.80f, 0.86f, 0.88f), "%s", shownName.c_str());
                                     const bool intHov = ImGui::IsItemHovered();
-                                    const std::string tipStr = buildScriptTooltip(s, false, true);
-                                    ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScIntTip"), intHov, pickRowTipCfg(s, true), "%s", tipStr.c_str());
+                                    const std::string tipBody = buildScriptTooltipBody(s, false, true);
+                                    const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
+                                    renderInspectorCardTooltip(
+                                        ImGui::GetID("##ScIntTip"), intHov,
+                                        s.displayName, shortPath, s.visibleWindowCount, s.totalWindowCount,
+                                        tipBody, pickRowTipCfg(s, true), true);
                                 }
                                 ImGui::Unindent(8.0f);
 
@@ -2480,8 +2671,12 @@ protected:
                                         const std::string shownDesc = ellipsizeToWidth(sub, descAvail);
                                         ImGui::TextColored(ImVec4(0.58f, 0.69f, 0.82f, 0.90f), "%s", shownDesc.c_str());
                                         const bool descHov = ImGui::IsItemHovered();
-                                        const std::string tipStr = buildScriptTooltip(s, allowCheckbox, enabled);
-                                        ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScDescTip"), descHov, pickRowTipCfg(s, enabled), "%s", tipStr.c_str());
+                                        const std::string tipBody = buildScriptTooltipBody(s, allowCheckbox, enabled);
+                                        const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
+                                        renderInspectorCardTooltip(
+                                            ImGui::GetID("##ScDescTip"), descHov,
+                                            s.displayName, shortPath, s.visibleWindowCount, s.totalWindowCount,
+                                            tipBody, pickRowTipCfg(s, enabled), enabled);
                                     }
                                 }
 
@@ -2689,9 +2884,14 @@ protected:
                                         ImGui::PopStyleVar();
                                         const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(sk.fullPath);
                                         const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
-                                        ImGui::TimedTooltip::TextMD(skTipCfg,
-                                                                    "**%s**\n`%s`\n\nSkipped for this session *(file on disk is untouched)*.",
-                                                                    sk.displayName.c_str(), shortSk.c_str());
+                                        renderInspectorCardTooltip(
+                                            ImGui::GetItemID(),
+                                            ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
+                                            sk.displayName, shortSk, 0, 0,
+                                            wantEnable
+                                                ? "Marked to load -- click **Apply & Reload** below, or uncheck to keep skipped."
+                                                : "Skipped for this session *(disk untouched)*.",
+                                            skTipCfg, wantEnable);
                                         ImGui::Unindent(8.0f);
 
                                         ImGui::TableSetColumnIndex(1);
