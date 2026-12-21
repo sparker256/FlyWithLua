@@ -994,35 +994,39 @@ local my_wnd = create_luigee_window({
     -- Defaults used here: chrome = "panel", resizable = true,
     -- theme = "Charcoal", glass = true, scale_on_zoom = true, persist = true
     on_build = function(wnd)
-        imgui.TextUnformatted("Hello from a managed LuiGee window!")
-        if imgui.Button("Toggle Landing Lights") then
+        imgui.MD.Text("**Hello** from a managed **LuiGee** window!")
+        if imgui.ButtonLink("Toggle Landing Lights") then
             command_once("sim/lights/landing_lights_toggle")
         end
+        imgui.TimedTooltip.TextMD("**Landing Lights**\n\nClick to toggle the aircraft landing lights.")
     end,
 })
 ```
 
-#### 4.1.1 LuiGee Flight-Deck UX Controls (In a Nutshell)
-Managed window chrome is only the starting point. Stock ImGui widgets (plain drag-only sliders, instant-pop tooltips, static arrow cursors) can feel stiff in a flight simulator, so LuiGee includes a full suite of cockpit-grade controls on top of standard `imgui.*`. Because that widget library continues to evolve, the complete function-by-function enumeration lives in the dedicated [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(clicking that link inside X-Plane opens the interactive LuiGee UX Guide window directly, with 1-click Copy buttons on every recipe)*. In a nutshell, LuiGee gives scripts:
+#### 4.1.1 LuiGee Extended Controls (In a Nutshell)
+Managed window chrome is only the starting point. Stock ImGui widgets (drag-only sliders, instant-pop tooltips, static arrow cursors, oversized checkboxes) can feel stiff and dated, so LuiGee includes a full suite of responsive controls built on ImGee. Rather than repeating every signature here, the complete widget reference lives in the dedicated [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(clicking that link inside X-Plane opens the interactive guide directly, with 1-click Copy buttons on every recipe)*.
 
-- **Mouse-wheel "chasers" & resettable controls:** Attach smooth scroll-wheel stepping (plus 1-click reset/undo and automatic VR wand gliding) to sliders, combos, and dials (`imgui.MouseWheelSliderFloat`, `imgui.MouseWheelSliderInt`, `imgui.MouseWheelCombo`, `imgui.PercentSliderWithReset`, `imgui.SelectPulldown`, rotary `imgui.Knob`).
-- **Hover-delayed tooltips (`imgui.TimedTooltip`):** Calm, anti-distraction delayed tooltip cards (plain text or rich Markdown) instead of jarring instant-pop stock tooltips.
-- **Active cursor affordances (`Hand`, `ResizeEW`, `ResizeNS`):** Controls signal clickability and scrollability (`imgui.ButtonLink`, `imgui.CheckboxLink`, `imgui.TextLink`), with an opt-out toggle in window chrome.
-- **Tactile switches, FontAwesome & vector icons, and file dialogs:** Animated `imgui.ToggleButton` switches, all **996 FontAwesome 5 Solid icons** automatically merged into every font (`imgui.FA.PLANE`, `imgui.FA.COG`, `imgui.fa("plane-departure")`) alongside resolution-independent vector icons (`imgui.Icon`, `imgui.IconButton`, `imgui.ButtonIcon`), `imgui.CopyButton` / `imgui.CopyLastItemButton`, and modal `imgui.OpenFileDialog` / `imgui.SaveFileDialog` (with custom confirm button labels and Finder-style **`/`** or clickable **`Path:`** Go-to-Path).
-- **In-sim documentation windows (`imgui.DocWindow` / `imgui.DocumentViewer`):** Embed searchable, zoomable Markdown manuals with a TOC sidebar and companion PDF support in a few lines of Lua.
+| Category | What LuiGee Adds Over Stock ImGui | Key Calls |
+| :--- | :--- | :--- |
+| **Wheel & Resettable Controls** | Smooth mouse-wheel stepping, VR thumbstick support, and 1-click reset/undo | `imgui.MouseWheelSliderFloat`, `imgui.MouseWheelSliderInt`, `imgui.SliderWithReset`, `imgui.PercentSliderWithReset`, `imgui.Knob` |
+| **Menus & Pulldowns** | Directional pulldowns and menu strips with scroll-wheel navigation and "Lens UI" tooltips | `imgui.SelectPulldown`, `imgui.MouseWheelCombo`, `imgui.BeginMenuStrip` / `imgui.BeginStripMenu` |
+| **Active-Cursor Clickables** | Drop-in controls with `Hand` cursor feedback and compact proportional checkboxes | `imgui.ButtonLink`, `imgui.CheckboxLink`, `imgui.MouseWheelCheckbox`, `imgui.TextLink`, `imgui.ToggleButton` |
+| **Calm Delayed Tooltips** | Anti-distraction hover-delayed cards (plain or Markdown) with click-to-toggle labels for VR | `imgui.TimedTooltip.TextMD`, `imgui.TimedTooltip.Text` |
+| **Icons, Copy & File Dialogs** | All 996 FontAwesome 5 Solid icons, vector icons, clipboard buttons, and non-blocking file browsers | `imgui.FA.*`, `imgui.Icon`, `imgui.CopyButton`, `imgui.OpenFileDialog`, `imgui.SaveFileDialog` |
+| **In-Sim Documentation** | Searchable, zoomable Markdown manuals with a TOC sidebar and companion PDF support | `imgui.DocWindow`, `imgui.DocumentViewer` |
 
 For the full options table, handle methods (`wnd:show()`, `wnd:get_pref()`, etc.), `"widget"` examples, and every extended widget API, click [FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) or open `Plugins > FlyWithLua > LuiGee UX Guide`.
 
 ### 4.2 Building Immediate-Mode UIs, Styled Text & Markdown
 Whether you create a managed **LuiGee window** (`create_luigee_window({ on_build = ... })`) or a bare **DIY ImGui window** (`float_wnd_create(..., true)` + `float_wnd_set_imgui_builder(...)`), you build the contents inside your builder callback the exact same way using **immediate-mode ImGui**:
 
-- **Your Lua variables hold the state:** ImGui widgets do not store checkbox/slider/text values inside widget objects. Keep your state in ordinary Lua `local` variables (or DataRefs), pass the current value into each `imgui.*` widget every frame, and update your variable whenever the widget returns `changed == true`.
-- **Mix standard ImGui widgets with LuiGee cockpit controls freely:** Use standard `imgui.*` calls for layout and basic controls (`imgui.TextUnformatted`, `imgui.Button`, `imgui.Checkbox`, `imgui.SliderFloat`, `imgui.SliderInt`, `imgui.InputText`, `imgui.BeginCombo`, `imgui.BeginTable`, `imgui.SameLine`, `imgui.Separator`, `imgui.TreeNode`, `imgui.Image`) right alongside LuiGee's extended controls (`imgui.ToggleButton`, `imgui.Knob`, `imgui.SelectPulldown`, `imgui.TimedTooltip`, `imgui.ButtonLink`, `imgui.FilePickerCombo`, etc.).
+- **Your Lua variables hold the state:** ImGui widgets do not store checkbox, slider, or text values inside widget objects. Keep your state in ordinary Lua `local` variables (or DataRefs), pass the current value into each `imgui.*` widget every frame, and update your variable whenever the widget returns `changed == true`.
+- **Use standard ImGui for layout and LuiGee for interactive controls:** Use standard `imgui.*` calls for layout and structure -- such as `imgui.SameLine`, `imgui.Separator`, `imgui.BeginTable`, `imgui.TreeNode`, `imgui.InputText`, and `imgui.Image` -- and prefer LuiGee's interactive counterparts (`imgui.ButtonLink`, `imgui.MouseWheelSliderInt`, `imgui.MouseWheelCheckbox`, `imgui.ToggleButton`, `imgui.SelectPulldown`, `imgui.TimedTooltip.TextMD`) so your UI gets active cursors, mouse-wheel adjustment, and calm delayed tooltips automatically.
 
 ```lua
 -- Immediate-mode state lives in ordinary Lua variables outside on_build:
-local armed   = false
-local heading = 270
+local armed    = false
+local heading  = 270
 local callsign = "N172SP"
 
 local wnd = create_luigee_window({
@@ -1030,11 +1034,18 @@ local wnd = create_luigee_window({
     on_build = function()
         local changed
         changed, armed = imgui.ToggleButton("Autopilot Master", armed)
-        changed, heading = imgui.SliderInt("Heading", heading, 1, 360, "%d")
+        imgui.TimedTooltip.TextMD("**Autopilot Master**\n\nClick to arm or disarm the autopilot.")
+
+        -- Drag or roll the mouse wheel (or VR thumbstick) directly over the slider:
+        changed, heading = imgui.MouseWheelSliderInt("Heading", heading, 1, 360, "%d deg")
+        imgui.TimedTooltip.TextMD("**Selected Heading**\n\nDrag or roll the mouse wheel to dial `1`-`360` deg.")
+
         changed, callsign = imgui.InputText("Callsign", callsign, 32)
-        if imgui.Button("Sync Heading") then
+
+        if imgui.ButtonLink("Sync Heading") then
             command_once("sim/autopilot/heading_sync")
         end
+        imgui.TimedTooltip.TextMD("Snap the heading bug to the aircraft's current magnetic heading.")
     end,
 })
 ```
@@ -1125,9 +1136,10 @@ float_wnd_set_resizing_limits(diy_wnd, 240, 120, 800, 600)
 local clicks = 0
 float_wnd_set_imgui_builder(diy_wnd, function(wnd)
     imgui.Markdown.Text("**DIY ImGui Window** -- clicks: `" .. clicks .. "`")
-    if imgui.Button("Click Me") then
+    if imgui.ButtonLink("Click Me") then
         clicks = clicks + 1
     end
+    imgui.TimedTooltip.TextMD("Click to increment the counter.")
 end)
 ```
 See `imgui_hello_world.lua` in `Scripts (disabled)/` for a complete runnable script.

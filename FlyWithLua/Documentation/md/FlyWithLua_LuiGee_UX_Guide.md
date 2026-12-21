@@ -5,7 +5,7 @@
 
 # FlyWithLua LuiGee Modern UI & Flight-Deck UX Guide
 
-**FlyWithLua 2.9.0+ -- ImGee v1.7.0 Suite -- ImgWindow v2.7.0 -- Dear ImGui 1.92.8**  
+**FlyWithLua 2.9.1+ -- ImGee v1.7.2 Suite -- ImgWindow v2.7.2 -- Dear ImGui 1.92.8**  
 *Illustrated Developer & User Manual for Managed LuiGee Windows, Markdown, TimedTooltip, Tactile Widgets, Menu Strips, Typography, VR Ergonomics, and In-Sim Document Viewers*
 
 > **December 2026**  
@@ -111,7 +111,7 @@ end
 
 <img src="../images/imgee/fig_vector_icons.png" align="right" width="450" alt="Procedural Vector Icons, IconButton, and ButtonIcon"/>
 
-- `imgui.Icon(icon_name, [size], [color], [tooltip])`: Draws a standalone antialiased vector icon inline (`"plane"`, `"search"`, `"gear"`, `"star"`, `"check"`, `"warning"`, `"lightbulb"`, `"important"`, `"caution"`, `"undo"`, `"copy"`, `"external-link"`, etc.). Clicking an icon with a trailing `TimedTooltip` pins or dismisses the tooltip.
+- `imgui.Icon(icon_name, [size], [color], [tooltip])`: Draws a standalone antialiased vector icon inline (such as `"plane"`, `"search"`, `"gear"`, `"check"`, `"warning"`, `"undo"`, `"copy"`, or `"external-link"`). Clicking an icon with a trailing `TimedTooltip` toggles the tooltip on or off.
 - `imgui.IconButton(str_id, icon_name, [w, h], [tooltip], [icon_color]) -> clicked`: Pure vector icon button auto-sized to a crisp square.
 - `imgui.ButtonIcon(label, icon_name, [w, h], [icon_on_right], [tooltip], [icon_color]) -> clicked`: Button with both procedural vector icon and text.
 - `imgui.IsVectorIcon(icon_name) -> bool` and `imgui.NormalizeIconName(name) -> canonical_name`: Query or normalize icon names and aliases.
@@ -332,7 +332,9 @@ The standard ImGui tooltip (`imgui.SetTooltip`) suffers from several UX limitati
 #### `shown = imgui.TimedTooltip.Text(format_string, ...)` and `imgui.TimedTooltip.MD.Text(format_string, ...)`
 Shows a stationary plain-text or rich Markdown tooltip when the preceding widget is hovered, returning `true` on frames where the tooltip popup is visible.
 ```lua
-imgui.Button("Pitot Heat##btn")
+if imgui.ButtonLink("Pitot Heat##btn") then
+    toggle_pitot_heat()
+end
 imgui.TimedTooltip.MD.Text("### Pitot Tube Heating System\n\n" ..
                            "Status: <pill green>ON</pill>\n\n" ..
                            "* Prevents ice accumulation in pitot static probes.\n" ..
@@ -340,7 +342,8 @@ imgui.TimedTooltip.MD.Text("### Pitot Tube Heating System\n\n" ..
 ```
 
 #### Click-to-Toggle Links, Read-Only Indicators & Proxy Tooltips
-- **Automatic Read-Only Indicator Toggling & Click-Only Tooltips (`hover_delay_cycles = -1`):** Any `TimedTooltip` attached directly after `ButtonLink`, `SmallButtonLink`, `TextLink` (when called without a URL), `Badge`, `Pill`, `BadgeNamed`, `PillNamed`, `Kbd`, `Icon`, `Spinner`, `RadialTimer`, `CountdownTimer`, `AdjustItemOnMouseWheel`, `CycleItemOnMouseWheel`, or the right-hand label of any wheel slider, drag, or combo automatically pins open on click (even in VR, surviving post-click cursor clears) and dismisses on a second click or clicking outside. To suppress hover auto-pop so a tooltip opens **only** on click, pass a per-call config table `{ hover_delay_cycles = -1 }` as the first argument to `TimedTooltip.Text`, `TextMD`, `TextLink`, `TextMDLink`, `TextUnformatted`, or `TextMDUnformatted` (e.g. `imgui.TimedTooltip.TextMD({ hover_delay_cycles = -1 }, "**Click-only note**")`; setting `max_display_cycles = -1` also disables auto-hide).
+- **Automatic Read-Only Indicator Toggling & Click-Only Tooltips (`hover_delay_cycles = -1`):** Any `TimedTooltip` attached directly after a passive/read-only ImGee indicator (`TextLink` without a URL, `Badge`, `Pill`, `Kbd`, `Icon`, `Spinner`, `RadialTimer`, `CountdownTimer`, or the label of a rotary knob, wheel slider, or combo) opens on click -- including in VR laser-wand mode where passive hover does not exist. In 2D and 3D VR Mouse mode, moving the pointer off the item dismisses the tooltip cleanly after the brief grace period; in hoverless VR wand mode, click-opened tooltips stay up for `click_pin_timeout_multiplier` (default `2.0x`) of the adaptive reading timeout with a hard `60s` wall-clock safety cap, and always clear immediately if you click the item again or interact with any other control. To suppress hover auto-pop so a tooltip opens **only** on click, pass `{ hover_delay_cycles = -1 }` as the first argument (e.g. `imgui.TimedTooltip.TextMD({ hover_delay_cycles = -1 }, "**Click-only note**")`).
+- **Interaction Suppression & Release Cooldown:** Actively dragging, wheel-scrolling, clicking, or typing in a control dismisses its tooltip immediately and keeps hover tooltips quiet until you move away and `dismiss_cooldown_sec` (default `5.0s`) elapses.
 - `imgui.TimedTooltip.TextLink(fmt, ...)` / `imgui.TimedTooltip.TextMDLink(fmt, ...)`: Attaches a hand cursor and click-to-toggle tooltip behavior to the preceding item.
 - `imgui.TimedTooltip.ToggleOnClick()`: Marks the preceding widget eligible for click-to-pin / click-to-dismiss tooltip toggling.
 - `imgui.TimedTooltip.TextProxy(item_id, is_hovered, fmt, ...)` / `TextMDProxy(...)`: Drives a stationary tooltip from a synthetic widget ID and explicit hover boolean (used for custom canvas regions or open-menu Lens UI items).
@@ -485,6 +488,7 @@ local changed, new_freq = imgui.AdjustItemOnMouseWheel(nav1_freq, 108.00, 117.95
 if changed then
     nav1_freq = new_freq
 end
+imgui.TimedTooltip.TextMD("**NAV 1 Frequency**\n\nRoll the mouse wheel over this button to tune in `0.05 MHz` steps.")
 ```
 
 ### `changed, new_idx = imgui.CycleItemOnMouseWheel(idx, count, [wrap], [natural_list_order], [set_cursor])`
@@ -496,6 +500,7 @@ local changed, new_idx = imgui.CycleItemOnMouseWheel(gear_idx, #gear_modes, true
 if changed then
     gear_idx = new_idx
 end
+imgui.TimedTooltip.TextMD("**Landing Gear Mode**\n\nRoll the mouse wheel to cycle `UP` / `OFF` / `DOWN`.")
 ```
 
 > [!IMPORTANT]
@@ -509,7 +514,7 @@ Ergonomic controls that automatically display a pointing-hand cursor (`ImGuiMous
 - `clicked = imgui.ButtonLink(label, [url_or_w], [h])` and `imgui.SmallButtonLink(label, [url])`
 - `clicked = imgui.TextLink(label, [url], [color])` -- Ambient-color clickable text. When called without a `url`, preserves `LinkClickResult` toggle state so clicking pins or dismisses a trailing `TimedTooltip`!
 - `clicked = imgui.ExternalTextLink(label, [url])` -- Hyperlink styled in link-blue with a trailing vector external-link icon (`external-link`).
-- `changed, new_bool = imgui.CheckboxLink(label, bool_val)`
+- `changed, new_bool = imgui.CheckboxLink(label, bool_val)` -- Compact, cap-height-proportioned checkbox (default `0.85x` font size via `imgui.SetDefaultCheckboxScale(scale)` / `imgui.GetDefaultCheckboxScale()`) with active `Hand` cursor. Use `imgui.MouseWheelCheckbox(label, bool_val)` when you also want mouse-wheel toggling directly over the `[✓]` box.
 - `clicked [, new_val] = imgui.RadioButtonLink(label, active_bool_or_cur_int, [button_int])`
 - `clicked, new_selected = imgui.SelectableLink(label, [selected], [flags], [w, h])`
 - `activated, new_selected = imgui.MenuItemLink(label, [shortcut], [selected], [enabled])`
@@ -732,23 +737,27 @@ Anchors popup windows relative to the preceding item's bounding box (`GetItemRec
   - `imgui.PopupAlign.Left` (0): Align left edge with item left edge.
   - `imgui.PopupAlign.Right` (1): Align right edge with item right edge.
   - `imgui.PopupAlign.Center` (2): Center horizontally over item.
-  - `imgui.PopupAlign.Auto` (3): Automatically detect boundary edges.
+  - `imgui.PopupAlign.Auto` (3): Starts aligned to the item's left edge and slides left only by the actual overflow (`SlideToFit`) so wide popups stay inside the window without jumping unnecessarily far left.
 - **Muscle-Memory Toggle Safety:** Clicking the opener button while the popup is open cleanly toggles it closed without re-opening flicker.
+- **Flush Anchoring & Opaque Glass Backdrops:** Anchored popups default to auto-flush border overlap (`imgui.SetDefaultPopupAnchorGap(gap_y)` / `imgui.GetDefaultPopupAnchorGap()`), 100% opaque backdrops over translucent Glass windows (`opaque_popup = true`), and viewport horizontal clamping (`clamp_to_viewport = true`).
 - **Headroom Reporting:** `imgui.GetLastPopupHeight(str_id)` and `imgui.GetLastPopupSize(str_id)` query the exact measured dimensions of the popup window for host window expansion without guessing.
 
 ```lua
--- Opening anchored popup above a button in a bottom toolbar:
-if imgui.Button("View Options " .. imgui.FA.CARET_UP .. "##btnView") then
-    imgui.OpenPopupAtItem("##ViewMenu", imgui.PopupAnchor.AboveItem, imgui.PopupAlign.Left)
+-- Opening an anchored popup above a button in a bottom toolbar:
+if imgui.ButtonLink("View Options " .. imgui.FA.CARET_UP .. "##btnView") then
+    imgui.OpenPopupAtItem("##ViewMenu", imgui.PopupAnchor.AboveItem, imgui.PopupAlign.Auto)
 end
+imgui.TimedTooltip.TextMD("**View Options**\n\nClick to pick a camera view mode.")
 
 if imgui.BeginAnchoredPopup("##ViewMenu") then
     imgui.TextDisabled("CAMERA MODES")
     imgui.Separator()
-    if imgui.MenuItem("Cockpit 3D") then SetView(0) end
-    if imgui.MenuItem("Spot View")   then SetView(1) end
+    if imgui.MenuItemLink("Cockpit 3D") then SetView(0) end
+    imgui.TimedTooltip.TextMD("Switch to the interactive 3D cockpit view.")
+    if imgui.MenuItemLink("Spot View") then SetView(1) end
+    imgui.TimedTooltip.TextMD("Switch to the external chase/spot camera.")
     imgui.Separator()
-    if imgui.MenuItem("Close") then imgui.CloseCurrentPopup() end
+    if imgui.MenuItemLink("Close") then imgui.CloseCurrentPopup() end
     imgui.EndPopup()
 end
 
@@ -757,12 +766,22 @@ local width, height = imgui.GetLastPopupSize("##ViewMenu")
 ```
 
 ### 2b. Hover-Latching Menu Strip (`BeginMenuStrip` / `BeginStripMenu`)
-Builds classic horizontal menu bars or bottom cockpit status strips using plain `Begin` / `End` scoping with zero callbacks. Click any trigger once to open its anchored popup, then glide the pointer horizontally across sibling triggers to switch menus on the exact same frame without overlap or re-clicking. Clicking the active trigger again toggles it closed cleanly; clicking outside or pressing `Esc` unlatches the strip.
+Builds classic horizontal menu bars or bottom status strips using plain `Begin` / `End` scoping with zero callbacks. Click any trigger once to open its anchored popup, then glide the pointer horizontally across sibling triggers to switch menus on the exact same frame without overlap or re-clicking. Clicking the active trigger again toggles it closed cleanly; clicking outside or pressing `Esc` unlatches the strip.
 
 ![Hover-Latching Menu Strip and Directional Anchored Popups](<../images/imgee/fig_popup_menus.png =500 center>)
 
 - `ok = imgui.BeginMenuStrip(str_id, [config_table])` -- Opens a menu strip scope. Always pair with `imgui.EndMenuStrip()`.
-  - Optional `config_table` keys (`snake_case` or `camelCase`): `anchor` (`PopupAnchor.BelowItem` / `AboveItem` / `Auto`), `align` (`PopupAlign.Left` / `Right` / `Center` / `Auto`), `auto_same_line` (`true`), `item_spacing_x` (`-1` uses style default), `show_caret` (`true`), `flip_caret_on_open` (`true`), `match_trigger_width` (`true`), `dynamic_cursors` (`true`), and `popup_flags` (`0`).
+
+| `config_table` Option | Default | Description |
+| :--- | :---: | :--- |
+| `anchor` | `PopupAnchor.Auto` | `BelowItem`, `AboveItem`, or `Auto`. |
+| `align` | `PopupAlign.Auto` | `Left`, `Right`, `Center`, or `Auto` (`SlideToFit`). |
+| `auto_same_line` / `item_spacing_x` | `true` / `-1` | Places sibling triggers on one row with style or custom horizontal spacing. |
+| `show_caret` / `flip_caret_on_open` | `true` / `true` | Draws configured FontAwesome or vector carets and flips direction while open. |
+| `anchor_gap_y` | `FLT_MAX` | Vertical offset in pixels (`FLT_MAX` = auto-flush `-1px` border overlap). |
+| `opaque_popup` / `clamp_to_viewport` | `true` / `true` | Forces 100% opaque backdrops over Glass windows and clamps wide popups cleanly inside the viewport. |
+| `match_trigger_width` / `dynamic_cursors` | `true` / `true` | Enforces popup min-width >= trigger button width and enables active `Hand` cursors. |
+| `popup_flags` | `0` | Extra `ImGuiWindowFlags` forwarded to `BeginAnchoredPopup`. |
 - `open = imgui.BeginStripMenu(label, [tooltip_md], [enabled], [width], [anchor_override], [align_override])` -- Draws a trigger button with optional Markdown hover tooltip (suppressed while any menu in the strip is open) and opens its anchored popup. Call `imgui.EndStripMenu()` **only when `open` is `true`**. Pass `nil` or `-1` for `anchor_override` / `align_override` to inherit from the strip config.
 - `is_open = imgui.IsMenuStripOpen(str_id)` and `w, h = imgui.GetMenuStripLastPopupSize(str_id)` -- Query open state and headroom dimensions for bottom-docked floating windows.
 
