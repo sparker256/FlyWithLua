@@ -1283,7 +1283,7 @@ A comprehensive interactive sandbox window demonstrating:
 - **Phase 3 Widgets & Sized Typography:** Zero-scroll-leak `SelectPulldown` with in-menu wheel cycling, directional popups blossoming UP or DOWN (`OpenPopupAtItem`), standalone inline `TextStyled` typography with embedded icons, inline size tags (`<tiny>`, `<small>`, `<regular>`, `<big>`, `<huge>`), direct semantic text helpers (`imgui.SmallText`, `imgui.TinyText`, `imgui.TitleText`, `imgui.MonoText`), and zero-disk in-memory GPU texture decoding (`imgui.RegisterMemoryImage`).
 
 ### 2. `ImGui_LuiGee_sound_settings.lua` (Compact `"widget"`-Mode Rotary Audio Mixer)
-A clean ~130-line reference example in `FlyWithLua/Scripts/` demonstrating `create_luigee_window` in compact **`"widget"`** mode (`resizable = false` with proportional Zoom scaling and top-left `[gear]` appearance popover):
+A clean ~130-line reference example in `FlyWithLua/Scripts (disabled)/` demonstrating `create_luigee_window` in compact **`"widget"`** mode (`resizable = false` with proportional Zoom scaling and top-left `[gear]` appearance popover):
 - Drives all 8 X-Plane sound channels (`MSTR`, `ACFEXT`, `ACFINT`, `PILOT`, `COPILOT`, `RADIO`, `ENVIRO`, `UI`) -- plus automatic **SimCoders REP** wind-volume detection when installed -- using `imgui.DimmerKnob` rotary dials with 2-step `OFF` mute detents, `2%` smooth wheel/VR gliding, double-click reset, and `TimedTooltip` Markdown descriptions.
 
 ### 3. `CockpitNotes` Add-on (`CockpitNotes.lua`)

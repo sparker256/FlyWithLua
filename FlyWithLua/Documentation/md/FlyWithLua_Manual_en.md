@@ -1091,11 +1091,14 @@ Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `
 ### 4.4 Native ImGui Floating Windows (`float_wnd_create`, DIY)
 If you prefer to build and control your own window chrome, layout, zoom, theming, and preference saving by hand instead of using `create_luigee_window()`, the lower-level `float_wnd_*` API creates a bare native X-Plane + ImGui host window (`ImgWindow`). Inside its builder callback you still have full access to every `imgui.*` widget, LuiGee extended widget, Markdown/StyledText helper, and named font described in Sections 4.2-4.3.
 
+> [!NOTE]
+> **Shared Floating Window API:** All lifecycle, visibility, geometry, positioning, pop-out, and VR functions in Sections **4.4.1-4.4.3** work identically for both modern ImGui windows (`use_imgui = true`) and legacy plain OpenGL floating windows (`use_imgui = false`, see **Appendix D** for plain-window `ondraw`/`onclick` callbacks).
+
 > [!TIP]
 > **Programmatic Zoom, Themes, Glass & Pop-Out:** Managed `create_luigee_window()` handles expose direct methods for zoom (`wnd:set_zoom()` / `wnd:get_zoom()`), `[Fit]` (`wnd:fit()`), themes (`wnd:set_theme()`), glass/opacity (`wnd:set_glass()` / `wnd:set_opacity()`), pop-out (`wnd:pop_out()` / `wnd:pop_in()`), and saved prefs (`wnd:get_pref()` / `wnd:set_pref()`). With raw `float_wnd_create(..., true)`, you drive positioning modes (`float_wnd_set_positioning_mode`), geometry (`float_wnd_set_geometry`), glass (`float_wnd_set_glass`), drag regions (`float_wnd_set_drag_area`), and ImGui font scaling (`imgui.SetWindowFontScale`) yourself.
 
 #### 4.4.1 `wnd = float_wnd_create( width, height, decoration, use_imgui )`
-Creates a floating window sized in **boxels** (X-Plane's UI-scaled pixels: 1 boxel = 1 pixel at 100% UI scale, 1.5 pixels at 150%, etc.) and returns its window handle. Pass `use_imgui = true` for a modern ImGui window (Panel Graphics on X-Plane 12.4.4+, OpenGL fallback on older sims).
+Creates a floating window sized in **boxels** (X-Plane's UI-scaled pixels: 1 boxel = 1 pixel at 100% UI scale, 1.5 pixels at 150%, etc.) and returns its window handle. Pass `use_imgui = true` for a modern ImGui window (Panel Graphics on X-Plane 12.4.4+, OpenGL fallback on older sims), or `false` for a legacy plain OpenGL window (Appendix D).
 
 The `decoration` integer selects the X-Plane window frame:
 - **0 (`xplm_WindowDecorationNone`):** No frame and no automatic click interception (click-through).
@@ -1105,19 +1108,30 @@ The `decoration` integer selects the X-Plane window frame:
 
 #### 4.4.2 Callbacks & Lifecycle
 - **`float_wnd_set_imgui_builder( wnd, fn_or_name )`:** Registers the per-frame Lua builder function (passed either as a Lua function reference or a global function name string). Called every frame while the window is visible with `(wnd, x, y)` -- where `wnd` is the window handle (useful when sharing one builder across multiple windows) and `x, y` are the window's bottom-left screen coordinates (normally ignored for ImGui code, which uses its own window-local coordinates).
-- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a cleanup callback invoked when the user closes the window (`function(wnd)`). Do not call `imgui.*` functions or use `wnd` after close -- the underlying window is already destroyed.
-- **`float_wnd_destroy( wnd )`:** Programmatically destroys a floating window.
+- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a cleanup callback invoked when the window is destroyed (`function(wnd)`). Do not call `imgui.*` functions, use `wnd`, or create new windows inside `on_close` -- the underlying window is already closing.
+- **`float_wnd_destroy( wnd )`:** Programmatically destroys a floating window (including visibility-managed windows).
 - **`float_wnd_set_title( wnd, "Title" )`:** Sets the X-Plane / OS window title bar text.
-- **`float_wnd_set_visible( wnd, visible )` / `visible = float_wnd_get_visible( wnd )`:** Shows, hides, or queries window visibility without destroying the window.
+- **`float_wnd_set_visible( wnd, visible )` / `visible = float_wnd_get_visible( wnd )`:** Shows, hides, or queries window visibility without destroying the window (`visible` accepts `true`/`false` or `1`/`0`). Once a script calls `float_wnd_set_visible()` on a window, FlyWithLua marks that window as visibility-managed in both 2D and VR: subsequent hides -- including clicking the window's native `[X]` button -- simply hide the window so later `float_wnd_set_visible(wnd, true)` calls always restore it until `float_wnd_destroy(wnd)` or script reload. (Windows that never call `float_wnd_set_visible()` keep legacy click-`[X]`-to-destroy behavior.)
 
 #### 4.4.3 Geometry, Positioning, Pop-Out & VR
 - **`float_wnd_set_position( wnd, x, y )`:** Sets the window's bottom-left position in boxels.
 - **`w, h = float_wnd_get_dimensions( wnd )`:** Returns the current window width and height in boxels.
-- **`l, t, r, b = float_wnd_get_geometry( wnd )` / `float_wnd_set_geometry( wnd, l, t, r, b )`:** Reads or sets the full window rectangle (handles in-sim boxels, popped-out OS pixels, and VR width/height automatically).
+- **`l, t, r, b = float_wnd_get_geometry( wnd )` / `w, h = float_wnd_get_geometry( wnd )`:** Reads the current window geometry -- returns `(left, top, right, bottom)` in global desktop boxels for in-sim floating windows, `(left, top, right, bottom)` in OS screen pixels for popped-out windows (`XPLMGetWindowGeometryOS`), or `(width, height)` in boxels for VR windows (`XPLMGetWindowGeometryVR`).
+- **`float_wnd_set_geometry( wnd, l, t, r, b )` / `float_wnd_set_geometry( wnd, vr_w, vr_h )`:** Sets the window rectangle for in-sim floating windows (global boxels) or popped-out OS windows (OS pixels), or sets the VR window size with 2 arguments `(vr_w, vr_h)` when in VR.
 - **`float_wnd_set_resizing_limits( wnd, min_w, min_h, max_w, max_h )`:** Constrains interactive resizing bounds.
-- **`float_wnd_set_positioning_mode( wnd, mode [, monitor_idx] )`:** Switches window positioning mode programmatically -- e.g. `0` (free in-sim), `4` (`xplm_WindowPopOut` to pop out to an OS window), `5` (`xplm_WindowVR`), or `6` (`xplm_WindowCenterOnMonitor`).
-- **`float_wnd_set_gravity( wnd, left, top, right, bottom )`:** Controls how the window anchors when the X-Plane monitor resizes.
-- **`float_wnd_is_popped( wnd )`, `float_wnd_is_vr( wnd )`, `float_wnd_is_front( wnd )`, `float_wnd_bring_to_front( wnd )`, `float_wnd_get_xplm_handle( wnd )`:** Query current window mode/focus state, raise to front, or obtain the raw `XPLMWindowID`.
+- **`float_wnd_set_positioning_mode( wnd, mode [, monitor_idx] )`:** Switches window positioning mode programmatically (`monitor_idx` defaults to `-1` for the current/primary monitor):
+
+| Constant | Value | Behavior |
+| :--- | :---: | :--- |
+| `xplm_WindowPositionFree` | `0` | Free-floating in-sim window |
+| `xplm_WindowCenterOnMonitor` | `1` | Centered on the specified monitor |
+| `xplm_WindowFullScreenOnMonitor` | `2` | Full screen on the specified monitor |
+| `xplm_WindowFullScreenOnAllMonitors` | `3` | Full screen across all X-Plane monitors |
+| `xplm_WindowPopOut` | `4` | Popped out into a native OS window |
+| `xplm_WindowVR` | `5` | Floating inside VR |
+
+- **`float_wnd_set_gravity( wnd, left, top, right, bottom )`:** Controls how the window anchors when the X-Plane monitor resizes (`0` = left/bottom, `0.5` = centered, `1` = right/top; default `0, 1, 0, 1` pins top-left at fixed size).
+- **`float_wnd_is_popped( wnd )`, `float_wnd_is_vr( wnd )`, `float_wnd_is_front( wnd )`, `float_wnd_bring_to_front( wnd )`, `float_wnd_get_xplm_handle( wnd )`:** Query current window mode/focus state, raise to front, or obtain the raw `XPLMWindowID` (for FFI interop).
 
 #### 4.4.4 Custom Chrome, Glass, Cursors, Scrolling & Images
 - **`float_wnd_set_glass( wnd, enabled [, opacity [, saturation]] )`:** Enables or disables translucent HUD glass backdrop on a DIY window.
@@ -1230,6 +1244,26 @@ Queries the live hardware modifier keys at any time (inside flight loops, comman
 
 #### 5.6.2 `status = XPLMGetProLicenseStatus()`
 Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xplm_ProLicense_Licensed` (2) on X-Plane 12.4.4+ (returns `xplm_ProLicense_Unknown` on older X-Plane builds).
+
+---
+
+### 5.7 Display, Screen & Multi-Monitor Queries (`XPLMDisplay`)
+These standard XPLM SDK display functions work on both X-Plane 11 and X-Plane 12 and are useful for positioning floating windows, popped-out OS windows, and multi-monitor layouts.
+
+#### 5.7.1 `x, y = XPLMGetMouseLocationGlobal()`
+Returns the current mouse position in global desktop **boxels** (multi-monitor aware, covering secondary monitors and popped-out windows). Use this instead of the legacy main-window-only mouse coordinates when working with modern floating windows.
+
+#### 5.7.2 `width, height = XPLMGetScreenSize()`
+Returns the width and height of the main X-Plane viewport in pixels.
+
+#### 5.7.3 `left, top, right, bottom = XPLMGetScreenBoundsGlobal()`
+Returns the bounding rectangle of X-Plane's global virtual desktop in **boxels** across all full-screen X-Plane displays (popped-out OS windows are not included). On multi-monitor setups, the origin `(left, bottom)` is not guaranteed to be `(0, 0)`.
+
+#### 5.7.4 `monitors = XPLMGetAllMonitorBoundsOS()`
+Returns a 1-based Lua array of tables describing every OS monitor's bounds in **operating-system pixels** (including monitors that do not currently host an X-Plane window). Each entry contains `MonitorIndex`, `inLeft`, `inTop`, `inRight`, and `inBottom` (e.g., `monitors[1].inLeft`, `monitors[1].inTop`). Monitor indices match `XPLMGetAllMonitorBoundsGlobal()`.
+
+#### 5.7.5 `monitors = XPLMGetAllMonitorBoundsGlobal()`
+Returns a 1-based Lua array of tables describing each full-screen X-Plane monitor's bounds in **boxels** within X-Plane's global desktop space (monitors without a full-screen X-Plane display are omitted). Each entry contains `MonitorIndex`, `inLeft`, `inTop`, `inRight`, and `inBottom`.
 
 <!-- pagebreak -->
 
@@ -3461,324 +3495,42 @@ You can use the predefined variable `MOUSE_WHEEL_CLICKS` to define the action. T
 
 ## Appendix D: Legacy Plain Floating Windows (No ImGui)
 > [!NOTE]
-> **Plain Floating Windows (No ImGui):** This chapter covers raw X-Plane floating windows (`float_wnd_create(..., false)`) where you draw manually with OpenGL or `graphics.lua`. For modern interactive UI windows, see **Chapter 4** (`float_wnd_create(..., true)` for native DIY ImGui, or `create_luigee_window()` for turnkey managed LuiGee windows).
-
-Starting with version 2.7.0 NG we have floating windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "floating_wnd_".
-
-### D.1 demo_floating_wnd = float_wnd_create(800,450,1,false)
-This is how you create a floating windows in lua.
-
-"demo_floating_wnd" is the name of the handle of the window that is created.
-
-The first two parameters specify the size of the window in boxels. Boxels are scalable pixels. If the UI scale is set to 100% in the settings, a boxel equals a pixel. However, if the user sets the UI scale to more than 100%, a boxel will be scaled to span multiple pixels.
-
-The third parameter specifies the window decoration. The following decorations are possible:
-
-- **0:** "X-Plane will draw no decoration for your window, and apply no automatic click handlers. The window will not stop clicks from passing through its bounds. This is suitable for 'windows' which request, say, the full screen bounds, then only draw in a small portion of the available area."
-- **1:** "The default decoration for 'native' windows, like the map. Provides a solid background, as well as click handlers for resizing and dragging the window."
-- **2:** "X-Plane will draw no decoration for your window, nor will it provide resize handlers for your window edges, but it will stop clicks from passing through your window's bounds."
-- **3:** "Like 2, but with resizing; X-Plane will draw no decoration for your window, but it will stop clicks from passing through your window's bounds, and provide automatic mouse handlers for resizing."
-
-The last parameter configures whether you want to use imgui for the floating window.
-
-The return value is a handle to the window that can be used to configure additional things.
-
-### D.2 float_wnd_set_title(demo_floating_wnd, "floating window Demo")
-This function sets the title of the window if it has a decoration.
-
-The first parameter must be a handle to the window previously created with the float_wind_create.
-
-The second parameter is the title of the window.
-
-### D.3 float_wnd_set_position(demo_floating_wnd, 775, 650)
-This function sets the initial position of the window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second and third parameters set the initial position of the window.
-
-### D.4 float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
-This function sets the name of the ondraw function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the ondraw function.
-
-### D.5 float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
-This function sets the name of the onclick function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the onclick function.
-
-### D.6 float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
-This function sets the name of the onclose function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the onclose function.
-
-### D.7 xplm_wnd = float_wnd_get_xplm_handle(demo_floating_wnd)
-This function gets the xplm handle of the window created above to be used with ffi.
-
-"xplm_wnd" is the name of the xplm handle of the window that was created.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.8 function on_draw_floating_window(demo_floating_wnd, x3, y3)
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-x and y are the origin of the window, i.e. the lower left
-
-x increases to the right, y increases to the top
-
-### D.9 function on_click_floating_window(demo_floating_wnd, x3, y3)
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-x and y are relative from the origin of the window, i.e. the lower left
-
-### D.10 function on_close_floating_window(demo_floating_wnd)
-When on_close it called, it is illegal to do anything with the wnd variable.
-
-It is also not allowed to create new windows in on_close!
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.11 is_popped = float_wnd_is_popped(fwl_wnd)
-"is_popped" is the name of the boolean to know if the created window is popped out.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.12 is_visible = float_wnd_get_visible(fwl_wnd)
-"is_visable" is the name of the boolean to know if the created window is visable.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.13 is_front = float_wnd_is_front(fwl_wnd)
-"is_front" is the name of the boolean to know if the created window is in front.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.14 is_vr = float_wnd_is_vr(fwl_wnd)
-"is_vr" is the name of the boolean to know if the created window is in vr.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.15 function float_wnd_bring_to_front(fwl_wnd)
-The function brings the created window to the front.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.16 function float_wnd_set_resizing_limits(fwl_wnd, minWidth, minHeight, maxWidth, maxHeight)
-The function sets the resizing limits for the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the  minimum width for the created window.
-
-The third parameter sets the  minimum height for the created window.
-
-The forth parameter sets the maximum width for the created window.
-
-The fifth paramter sets the maximum height for the created window.
-
-### D.17 function float_wnd_set_positioning_mode(fwl_wnd, 1, -1)
-This function sets the positioning mode of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the policy for how X-Plane will position the created window. Here are the available values for the policy:
-
-| Constant | Value |
-| :--- | :--- |
-| `xplm_WindowPositionFree` | `0` |
-| `xplm_WindowCenterOnMonitor` | `1` |
-| `xplm_WindowFullScreenOnMonitor` | `2` |
-| `xplm_WindowFullScreenOnAllMonitors` | `3` |
-| `xplm_WindowPopOut` | `4` |
-| `xplm_WindowVR` | `5` |
-
-The third parameter is the monitor index.
-
-### D.18 function float_wnd_set_gravity(fwl_wnd, gLeft, gTop, gRight, gBottom)
-A window's "gravity" controls how the window shifts as the whole X-Plane window resizes. A gravity of 1 means the window maintains its positioning relative to the right or top edges, 0 the left/bottom, and 0.5 keeps it centered.
-
-Default gravity is (0, 1, 0, 1), meaning your window will maintain its position relative to the top left and will not change size as its containing window grows.
-
-If you wanted, say, a window that sticks to the top of the screen (with a constant height), but which grows to take the full width of the window, you would pass (0, 1, 1, 1). Because your left and right edges would maintain their positioning relative to their respective edges of the screen, the whole width of your window would change with the X-Plane window.
-
-Only applies to modern windows. (Windows created using the deprecated XPLMCreateWindow(), or windows compiled against a pre-XPLM300 version of the SDK will simply get the default gravity.)
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters follow the discription above.
-
-### D.19 function float_wnd_set_geometry(fwl_wnd, nLeft, nTop, nRight, nBottom)
-This routine allows you to set the position and size of a normal 2d window.
-
-*for floating window, equivalent to - void XPLMSetWindowGeometry(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom))*
-
-The units and coordinate system match those of XPLMGetWindowGeometry(). That is, modern windows use global desktop boxel coordinates, while legacy windows use pixels relative to the main X-Plane display.
-
-Note that this only applies to "floating" windows (that is, windows that are drawn within the X-Plane simulation windows, rather than being "popped out" into their own first-class operating system windows). To set the position of windows whose positioning mode is xplm_WindowPopOut, you'll need to instead use XPLMSetWindowGeometryOS().
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters set position and size of the created window.
-
-### D.20 function float_wnd_set_geometry(fwl_wnd, pLeft, pTop, pRight, pBottom)
-This routine allows you to set the position and size of a poped out or OS 2d window.
-
-*for OS window, equivalent to       - void XPLMSetWindowGeometryOS(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom)*
-
-This routine allows you to set the position and size, in operating system pixel coordinates, of a popped out window (that is, a window whose positioning mode is xplm_WindowPopOut, which exists outside the X-Plane simulation window, in its own first-class operating system window).
-
-Note that you are responsible for ensuring both that your window is popped out (using XPLMWindowIsPoppedOut()) and that a monitor really exists at the OS coordinates you provide (using XPLMGetAllMonitorBoundsOS()).
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters set position and size of the created window.
-
-### D.21 function float_wnd_set_geometry(fwl_wnd, vrWidth, vrHeight)
-This routine allows you to set the size of a VR window.
-
-*for VR window, equivalent to       - void XPLMSetWindowGeometryVR(XPLMWindowID inWindowID, int widthBoxels, int heightBoxels)*
-
-This routine allows you to set the size, in boxels, of a window in VR (that is, a window whose positioning mode is xplm_WindowVR).
-
-Note that you are responsible for ensuring your window is in VR (using XPLMWindowIsInVR()).
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters sets the size of the created window increasing or decreasing from a centered position.
-
-### D.22 nwinLeft, nwinTop, nwinRight, nwinBottom = float_wnd_get_geometry(fwl_wnd)
-This routine returns the position and size of a normal 2d window. The units and coordinate system vary depending on the type of window you have.
-
-*for floating window, equivalent to - void XPLMGetWindowGeometry(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
-
-If this is a legacy window (one compiled against a pre-XPLM300 version of the SDK, or an XPLM300 window that was not created using XPLMCreateWindowEx()), the units are pixels relative to the main X-Plane display.
-
-If, on the other hand, this is a new X-Plane 11-style window (compiled against the XPLM300 SDK and created using XPLMCreateWindowEx()), the units are global desktop boxels.
-
-Pass NULL to not receive any paramter.
-
-"nwinLeft" Name of variable for the left side of the created window.
-
-"nwinTop" Name of variable for the top of the created window.
-
-"nwinRight" Name of variable for the right side of the created window.
-
-"nwinBottom" Name of variable for the bottom of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.23 pwinLeft, pwinTop, pwinRight, pwinBottom = float_wnd_get_geometry(fwl_wnd)
-This routine returns the position and size of a poped out or OS window. The units and coordinate system vary depending on the type of window you have.
-
-* for OS window, equivalent to       - void XPLMGetWindowGeometryOS(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
-
-This routine allows you to set the position and size, in operating system pixel coordinates, of a popped out window (that is, a window whose positioning mode is xplm_WindowPopOut, which exists outside the X-Plane simulation window, in its own first-class operating system window).
-
-Note that you are responsible for ensuring both that your window is popped out (using XPLMWindowIsPoppedOut()) and that a monitor really exists at the OS coordinates you provide (using XPLMGetAllMonitorBoundsOS()).
-
-"pwinLeft" Name of variable for the left side of the created window.
-
-"pwinTop" Name of variable for the top of the created window.
-
-"pwinRight" Name of variable for the right side of the created window.
-
-"pwinBottom" Name of variable for the bottom of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.24 vrwinWidth, vrwinHeight = float_wnd_get_geometry(fwl_wnd)
-This routine returns the size of a VR window.
-
-* for VR window, equivalent to       - void XPLMGetWindowGeometryVR(XPLMWindowID inWindowID, int * outWidthBoxels, int * outHeightBoxels)*
-
-Returns the width and height, in boxels, of a window in VR. Note that you are responsible for ensuring your window is in VR (using XPLMWindowIsInVR()).
-
-"vrWidth" Name of variable to set vr width of the created window.
-
-"vrHeight" Name of variable to set vr height of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.25 msgx, msgy = XPLMGetMouseLocationGlobal()
-Returns the current mouse location in global desktop boxels. Unlike XPLMGetMouseLocation(), the bottom left of the main X-Plane window is not guaranteed to be (0, 0) -- instead, the origin is the lower left of the entire global desktop space. In addition, this routine gives the real mouse location when the mouse goes to X-Plane windows other than the primary display. Thus, it can be used with both pop-out windows and secondary monitors.
-
-This is the mouse location function to use with modern windows (i.e., those created by XPLMCreateWindowEx()).
-
-Pass NULL to not receive info about either parameter.
-
-"msgx" Name of variable to get global x mouse location of the created window.
-
-"msgy" Name of variable to get global y mouse location of the created window.
-
-### D.26 ssWidth, ssHeight = XPLMGetScreenSize()
-This routine returns the size of the main X-Plane OpenGL window in pixels. This number can be used to get a rough idea of the amount of detail the user will be able to see when drawing in 3-d.
-
-"ssWidth" Name of variable to get screen size width.
-
-"ssHeight" Name of variable to get screen size height.
-
-### D.27 bLeft, bTop, bRight, bBottom = XPLMGetScreenBoundsGlobal()
-This routine returns the bounds of the "global" X-Plane desktop, in boxels. Unlike the non-global version XPLMGetScreenSize(), this is multi-monitor aware. There are three primary consequences of multimonitor awareness.
-
-First, if the user is running X-Plane in full-screen on two or more monitors (typically configured using one full-screen window per monitor), the global desktop will be sized to include all X-Plane windows.
-
-Second, the origin of the screen coordinates is not guaranteed to be (0, 0). Suppose the user has two displays side-by-side, both running at 1080p. Suppose further that they've configured their OS to make the left display their "primary" monitor, and that X-Plane is running in full-screen on their right monitor only. In this case, the global desktop bounds would be the rectangle from (1920, 0) to (3840, 1080). If the user later asked X-Plane to draw on their primary monitor as well, the bounds would change to (0, 0) to (3840, 1080).
-
-Finally, if the usable area of the virtual desktop is not a perfect rectangle (for instance, because the monitors have different resolutions or because one monitor is configured in the operating system to be above and to the right of the other), the global desktop will include any wasted space. Thus, if you have two 1080p monitors, and monitor 2 is configured to have its bottom left touch monitor 1's upper right, your global desktop area would be the rectangle from (0, 0) to (3840, 2160).
-
-Note that popped-out windows (windows drawn in their own operating system windows, rather than "floating" within X-Plane) are not included in these bounds.
-
-"bLeft" Name of variable for the left bounds of the "global" X-Plane desktop, in boxels.
-
-"bTop" Name of variable for the top bounds of the "global" X-Plane desktop, in boxels.
-
-"bRight" Name of variable for the right bounds of the "global" X-Plane desktop, in boxels.
-
-"bBottom" Name of variable for the bottom bounds of the "global" X-Plane desktop, in boxels.
-
-### D.28 tOS = XPLMGetAllMonitorBoundsOS()
-This routine immediately calls you back with the bounds (in pixels) of each monitor within the operating system's global desktop space. Note that unlike XPLMGetAllMonitorBoundsGlobal(), this may include monitors that have no X-Plane window on them.
-
-Note that this function's monitor indices match those provided by XPLMGetAllMonitorBoundsGlobal(), but the coordinates are different (since the X-Plane global desktop may not match the operating system's global desktop, and one X-Plane boxel may be larger than one pixel).
-
-This function returns the following values in a lua multi-dimensional table (an element for each monitor):
-
-```c
-int MonitorIndex;
-int inLeft;
-int inTop;
-int inRight;
-int inBottom;
+> **Plain Floating Windows (No ImGui):** This appendix covers only the custom drawing and click callbacks specific to non-ImGui floating windows (`float_wnd_create(w, h, decoration, false)`) where you draw manually with OpenGL or `graphics.lua`.
+>
+> - For shared window creation, title, visibility, geometry, resizing, positioning, gravity, pop-out, and VR functions (`float_wnd_create`, `float_wnd_set_title`, `float_wnd_set_visible`, `float_wnd_get_geometry`, `float_wnd_set_positioning_mode`, etc.), see **Section 4.4** -- they work identically on both ImGui and plain floating windows.
+> - For active XPLM display, mouse, and multi-monitor query functions (`XPLMGetMouseLocationGlobal`, `XPLMGetScreenSize`, `XPLMGetScreenBoundsGlobal`, `XPLMGetAllMonitorBoundsOS`, `XPLMGetAllMonitorBoundsGlobal`), see **Section 5.7**.
+> - For modern interactive UI windows, see **Chapter 4** (`create_luigee_window()` or `float_wnd_create(..., true)`).
+
+Examples of legacy plain floating windows live in `Scripts (disabled)/` with the `floating_wnd_` filename prefix.
+
+### D.1 `float_wnd_set_ondraw( wnd, fn_or_name )`
+Registers the OpenGL / `graphics.lua` draw callback for a plain floating window (`use_imgui = false`).
+
+```lua
+function on_draw_floating_window(wnd, x, y)
+    -- (x, y) is the lower-left origin of the window (x right, y up)
+end
+float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
 ```
 
-To access the values in FWL, use the following format: tOS[x].yyyy, where x = monitor number, and yyyy is table member.
+### D.2 `float_wnd_set_onclick( wnd, fn_or_name )`
+Registers the mouse click callback for a plain floating window (`use_imgui = false`).
 
-Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
-
-### D.29 tGB = XPLMGetAllMonitorBoundsGlobal()
-This routine immediately calls you back with the bounds (in boxels) of each full-screen X-Plane window within the X-Plane global desktop space. Note that if a monitor is *not* covered by an X-Plane window, you cannot get its bounds this way. Likewise, monitors with only an X-Plane window (not in full-screen mode) will not be included.
-
-If X-Plane is running in full-screen and your monitors are of the same size and configured contiguously in the OS, then the combined global bounds of all full-screen monitors will match the total global desktop bounds, as returned by XPLMGetScreenBoundsGlobal(). (Of course, if X-Plane is running in windowed mode, this will not be the case. Likewise, if you have differently sized monitors, the global desktop space will include wasted space.)
-
-Note that this function's monitor indices match those provided by XPLMGetAllMonitorBoundsOS(), but the coordinates are different (since the X-Plane global desktop may not match the operating system's global desktop, and one X-Plane boxel may be larger than one pixel due to 150% or 200% scaling).
-
-This function returns the following values in a lua multi-dimensional table (an element for each monitor):
-
-```c
-int MonitorIndex;
-int inLeft;
-int inTop;
-int inRight;
-int inBottom;
+```lua
+function on_click_floating_window(wnd, x, y, state)
+    -- (x, y) is relative to the lower-left origin of the window
+    -- state: 1 = mouse down, 2 = drag, 3 = mouse up
+end
+float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
 ```
 
-To access the values in FWL, use the following format: tOS[x].yyyy, where x = monitor number, and yyyy is table member.
+### D.3 `float_wnd_set_onclose( wnd, fn_or_name )`
+Registers the close/cleanup callback for a floating window (also documented in Section 4.4.2):
 
-Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
+```lua
+function on_close_floating_window(wnd)
+    -- Do not call float_wnd_* on wnd or create new windows inside on_close
+end
+float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
+```
 
