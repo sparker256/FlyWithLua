@@ -29,7 +29,6 @@ public:
 
     // Lifecycle & managed-chrome hooks (overridden by FWLLuiGeeWindow)
     virtual bool isLuiGeeManaged() const { return false; }
-    virtual bool shouldDestroyWhenHidden() const { return !isCmdVisible; }
     virtual void onFlightLoopTick() { processPendingPositionMode(); }
     virtual void flushPrefs() {}
 

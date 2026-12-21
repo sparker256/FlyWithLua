@@ -59,8 +59,19 @@ public:
     void setOwnerScriptKey(const std::string& key) { mOwnerScriptKey = key; }
     const std::string& getOwnerScriptKey() const { return mOwnerScriptKey; }
 
+    // Visibility-managed lifecycle: once a script calls float_wnd_set_visible(),
+    // hiding the window (via command, [X] close button, or VR toggle) keeps it alive
+    // until an explicit float_wnd_destroy() (or Lua reload).
+    void markVisibilityManaged() { mKeepAliveWhenHidden = true; }
+    bool isVisibilityManaged() const { return mKeepAliveWhenHidden; }
+    void markPendingDestroy() { mPendingDestroy = true; mKeepAliveWhenHidden = false; }
+    bool isPendingDestroy() const { return mPendingDestroy; }
+    virtual bool shouldDestroyWhenHidden() const { return mPendingDestroy || !mKeepAliveWhenHidden; }
+
 private:
     std::string mOwnerScriptKey;
+    bool mKeepAliveWhenHidden = false;
+    bool mPendingDestroy = false;
 };
 
 class LegacyFloatingWindow : public FloatingWindow {

@@ -864,7 +864,7 @@ int LuaDestroyFloatingWindow(lua_State *L) {
             if (auto *lgWnd = dynamic_cast<FWLLuiGeeWindow *>(wnd)) {
                 lgWnd->markDestroyedFromLua();
             } else {
-                wndPtr->setIsCmdVisible(1);
+                wndPtr->markPendingDestroy();
                 wndPtr->setVisible(false);
             }
         }
@@ -1173,6 +1173,7 @@ int LuaFloatingWindowSetVisible(lua_State *L) {
         visible = (cmdVal != 0);
     }
 
+    wnd->markVisibilityManaged();
     wnd->setIsCmdVisible(cmdVal);
     wnd->setVisible(visible);
 
@@ -2149,15 +2150,16 @@ void onFlightLoop() {
         }
     }
 #endif
+    std::vector<std::shared_ptr<FloatingWindow>> closedWindows;
     for (auto it = floatingWindows.begin(); it != floatingWindows.end(); ) {
         auto wnd = *it;
         auto fwlWnd = std::dynamic_pointer_cast<FlyWithLuaWindow>(wnd);
-        const bool destroyIfHidden = fwlWnd ? fwlWnd->shouldDestroyWhenHidden() : !wnd->getIsCmdVisible();
+        const bool destroyIfHidden = wnd->shouldDestroyWhenHidden();
         if (destroyIfHidden && !wnd->isVisible()) {
             if (fwlWnd) {
                 fwlWnd->flushPrefs();
             }
-            wnd->reportClose();
+            closedWindows.push_back(wnd);
             it = floatingWindows.erase(it);
         } else {
             if (fwlWnd) {
@@ -2168,6 +2170,9 @@ void onFlightLoop() {
             }
             ++it;
         }
+    }
+    for (auto& wnd : closedWindows) {
+        wnd->reportClose();
     }
 #if defined(IMGUI_DOC_VIEWER_H)
     BuiltInGuideSlot* vrSlots[] = {
