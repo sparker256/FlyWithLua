@@ -2191,43 +2191,111 @@ protected:
                     const float nameColW      = std::max(130.0f, innerTableW * 0.54f);
                     const bool showDescCol    = (innerTableW - nameColW >= 80.0f);
 
-                    // Helper to format rich relative-path + real commands/macros tooltip for a script row
+                    // Experimental tooltip presets for Loaded Scripts rows (hermetically sealed via TooltipConfig):
+                    // - Active scripts & Internals: Cool Ice-Blue "Info Note"
+                    // - Unchecked (pending-skip) & skipped scripts: Dark Slate "IDE Inspector Card"
+                    ImGui::TimedTooltip::TooltipConfig infoNoteTipCfg = ImGui::TimedTooltip::GetConfig();
+                    infoNoteTipCfg.bg_color              = ImVec4(0.910f, 0.949f, 0.992f, 1.0f); // #E8F2FD pastel sky paper
+                    infoNoteTipCfg.border_color          = ImVec4(0.420f, 0.608f, 0.824f, 1.0f); // #6B9BD2 steel-blue border
+                    infoNoteTipCfg.text_color            = ImVec4(0.059f, 0.090f, 0.165f, 1.0f); // #0F172A deep ink
+                    infoNoteTipCfg.font_scale_multiplier = 0.92f;
+
+                    ImGui::TimedTooltip::TooltipConfig darkCardTipCfg = ImGui::TimedTooltip::GetConfig();
+                    darkCardTipCfg.bg_color              = ImVec4(0.106f, 0.141f, 0.196f, 1.0f); // #1B2432 deep charcoal-navy
+                    darkCardTipCfg.border_color          = ImVec4(0.290f, 0.416f, 0.580f, 1.0f); // #4A6A94 slate-blue border
+                    darkCardTipCfg.text_color            = ImVec4(0.910f, 0.933f, 0.965f, 1.0f); // #E8EEF6 crisp off-white
+                    darkCardTipCfg.font_scale_multiplier = 0.92f;
+
+                    ImGui::TimedTooltip::TooltipConfig infoNoteWideTipCfg = infoNoteTipCfg;
+                    infoNoteWideTipCfg.default_wrap_width = 560.0f;
+                    infoNoteWideTipCfg.max_wrap_width     = 640.0f;
+
+                    ImGui::TimedTooltip::TooltipConfig darkCardWideTipCfg = darkCardTipCfg;
+                    darkCardWideTipCfg.default_wrap_width = 560.0f;
+                    darkCardWideTipCfg.max_wrap_width     = 640.0f;
+
+                    auto scriptHasCmdTable = [](const flywithlua::LoadedScriptSummary& s) -> bool {
+                        for (const auto& c : s.commandInfos) {
+                            if (!c.description.empty()) return true;
+                        }
+                        return false;
+                    };
+                    auto pickRowTipCfg = [&](const flywithlua::LoadedScriptSummary& s, bool isEnabled) -> const ImGui::TimedTooltip::TooltipConfig* {
+                        const bool wide = scriptHasCmdTable(s);
+                        if (isEnabled) return wide ? &infoNoteWideTipCfg : &infoNoteTipCfg;
+                        return wide ? &darkCardWideTipCfg : &darkCardTipCfg;
+                    };
+
+                    // Helper to format rich relative-path + colorized macros + 2-col GFM commands table for a script row
                     auto buildScriptTooltip = [](const flywithlua::LoadedScriptSummary& s, bool allowSkipHint, bool isEnabled) -> std::string {
+                        auto escapeMd = [](const std::string& raw, bool escapePipe) -> std::string {
+                            std::string out;
+                            out.reserve(raw.size());
+                            for (char ch : raw) {
+                                if (ch == '<') out += "&lt;";
+                                else if (ch == '>') out += "&gt;";
+                                else if (ch == '\r' || ch == '\n') out.push_back(' ');
+                                else if (escapePipe && ch == '|') out += "\\|";
+                                else out.push_back(ch);
+                            }
+                            return out;
+                        };
                         std::ostringstream st;
                         const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
-                        st << "**" << s.displayName << "**\n\n`" << shortPath << "`";
+                        const char* macroColor   = isEnabled ? "#0B5D4A" : "#5EEAD4";
+                        const char* cmdDescColor = isEnabled ? "#881337" : "#FDA4AF";
+
+                        st << "**" << s.displayName << "**";
                         if (s.visibleWindowCount > 0) {
-                            st << "\n\n<badge=success>WINDOW OPEN</badge> (" << s.visibleWindowCount << " visible)";
+                            st << "  <badge=success>WINDOW OPEN</badge> (" << s.visibleWindowCount << " visible)";
                         } else if (s.totalWindowCount > 0) {
-                            st << "\n\n<pill bg=#555B66 fg=#F0F2F5>WINDOW HIDDEN</pill>";
+                            st << "  <pill bg=#555B66 fg=#F0F2F5>WINDOW HIDDEN</pill>";
                         }
-                        if (!s.macros.empty()) {
+                        st << "\n`" << shortPath << "`";
+
+                        if (s.macros.size() == 1) {
+                            st << "\n\n**Macro:** <color=" << macroColor << "><b>" << escapeMd(s.macros[0], false) << "</b></color>";
+                        } else if (s.macros.size() > 1) {
                             st << "\n\n**Macros:**";
-                            for (const auto& m : s.macros) st << "\n* " << m;
+                            for (const auto& m : s.macros) {
+                                st << "\n* <color=" << macroColor << "><b>" << escapeMd(m, false) << "</b></color>";
+                            }
                         }
+
                         if (!s.commandInfos.empty()) {
-                            st << "\n\n**Commands:**";
-                            const size_t showN = std::min<size_t>(s.commandInfos.size(), 10);
-                            for (size_t ci = 0; ci < showN; ++ci) {
-                                const auto& c = s.commandInfos[ci];
-                                st << "\n* `" << c.name << "`";
+                            bool hasAnyDesc = false;
+                            for (const auto& c : s.commandInfos) {
                                 if (!c.description.empty()) {
-                                    std::string safeDesc;
-                                    safeDesc.reserve(c.description.size());
-                                    for (char ch : c.description) {
-                                        if (ch == '<') safeDesc += "&lt;";
-                                        else if (ch == '>') safeDesc += "&gt;";
-                                        else safeDesc.push_back(ch);
-                                    }
-                                    st << "  <color=#881337><b>\"" << safeDesc << "\"</b></color>";
+                                    hasAnyDesc = true;
+                                    break;
                                 }
                             }
-                            if (s.commandInfos.size() > showN) {
-                                st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
+                            const size_t showN = std::min<size_t>(s.commandInfos.size(), 12);
+                            if (hasAnyDesc) {
+                                st << "\n\n| Command | Description |\n| :--- | :--- |";
+                                for (size_t ci = 0; ci < showN; ++ci) {
+                                    const auto& c = s.commandInfos[ci];
+                                    st << "\n| `" << escapeMd(c.name, true) << "` | ";
+                                    if (!c.description.empty()) {
+                                        st << "<color=" << cmdDescColor << "><b>" << escapeMd(c.description, true) << "</b></color>";
+                                    }
+                                    st << " |";
+                                }
+                                if (s.commandInfos.size() > showN) {
+                                    st << "\n\n*...and " << (s.commandInfos.size() - showN) << " more*";
+                                }
+                            } else {
+                                st << "\n\n**Commands:**";
+                                for (size_t ci = 0; ci < showN; ++ci) {
+                                    st << "\n* `" << s.commandInfos[ci].name << "`";
+                                }
+                                if (s.commandInfos.size() > showN) {
+                                    st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
+                                }
                             }
                         } else if (!s.commands.empty()) {
                             st << "\n\n**Commands:**";
-                            const size_t showN = std::min<size_t>(s.commands.size(), 10);
+                            const size_t showN = std::min<size_t>(s.commands.size(), 12);
                             for (size_t ci = 0; ci < showN; ++ci) {
                                 st << "\n* `" << s.commands[ci] << "`";
                             }
@@ -2386,7 +2454,7 @@ protected:
                                     }
                                     ImGui::PopStyleVar();
                                     const std::string tipStr = buildScriptTooltip(s, true, enabled);
-                                    ImGui::TimedTooltip::TextMD("%s", tipStr.c_str());
+                                    ImGui::TimedTooltip::TextMD(pickRowTipCfg(s, enabled), "%s", tipStr.c_str());
 
                                     if (s.visibleWindowCount > 0) {
                                         ImGui::SameLine(0.0f, 5.0f);
@@ -2398,7 +2466,7 @@ protected:
                                     ImGui::TextColored(ImVec4(0.76f, 0.80f, 0.86f, 0.88f), "%s", shownName.c_str());
                                     const bool intHov = ImGui::IsItemHovered();
                                     const std::string tipStr = buildScriptTooltip(s, false, true);
-                                    ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScIntTip"), intHov, "%s", tipStr.c_str());
+                                    ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScIntTip"), intHov, pickRowTipCfg(s, true), "%s", tipStr.c_str());
                                 }
                                 ImGui::Unindent(8.0f);
 
@@ -2413,7 +2481,7 @@ protected:
                                         ImGui::TextColored(ImVec4(0.58f, 0.69f, 0.82f, 0.90f), "%s", shownDesc.c_str());
                                         const bool descHov = ImGui::IsItemHovered();
                                         const std::string tipStr = buildScriptTooltip(s, allowCheckbox, enabled);
-                                        ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScDescTip"), descHov, "%s", tipStr.c_str());
+                                        ImGui::TimedTooltip::TextMDProxy(ImGui::GetID("##ScDescTip"), descHov, pickRowTipCfg(s, enabled), "%s", tipStr.c_str());
                                     }
                                 }
 
@@ -2620,7 +2688,9 @@ protected:
                                         ImGui::PopStyleColor();
                                         ImGui::PopStyleVar();
                                         const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(sk.fullPath);
-                                        ImGui::TimedTooltip::TextMD("**%s**\n\n`%s`\n\nSkipped for this session (file on disk is untouched).",
+                                        const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
+                                        ImGui::TimedTooltip::TextMD(skTipCfg,
+                                                                    "**%s**\n`%s`\n\nSkipped for this session *(file on disk is untouched)*.",
                                                                     sk.displayName.c_str(), shortSk.c_str());
                                         ImGui::Unindent(8.0f);
 
