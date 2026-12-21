@@ -1166,7 +1166,17 @@ static void __CHECK_ERR(const char* f, int l)
 {
     auto e = static_cast<ALuint>(alGetError());
     if (e != AL_NO_ERROR)
-        printf("ERROR: %d (%s:%d\n", e, f, l);
+    {
+        const char* base = f;
+        if (f)
+        {
+            const char* slash = std::strrchr(f, '/');
+            const char* bslash = std::strrchr(f, '\\');
+            if (slash && (!bslash || slash > bslash)) base = slash + 1;
+            else if (bslash) base = bslash + 1;
+        }
+        printf("FlyWithLua OpenAL ERROR: %d (%s:%d)\n", static_cast<int>(e), base ? base : "?", l);
+    }
 }
 
 // Mac specific: this converts file paths from HFS (which we get from the SDK) to Unix (which the OS wants).
@@ -1229,9 +1239,9 @@ void init_openal_sound()
     // We expect that the OpenALSounds array has already been expanded to accomodate the new sound.
     alGenBuffers(1, &(sound->buffer));
 
-    // Basic initialization code to play a sound: specify the buffer the source is playing, as well as some
-    // sound parameters. This doesn't play the sound - it's just one-time initialization.
-    alSourcei(sound->source, AL_BUFFER, sound->buffer);
+    // Basic initialization for the placeholder 0th sound slot (real Lua sounds start at index 1
+    // in load_WAV_file(), which calls alBufferData() before binding AL_BUFFER). Do NOT bind the
+    // empty, uninitialized 0-Hz buffer here: macOS OpenAL/CoreAudio rejects it with paramErr (-50).
     alSourcef(sound->source, AL_PITCH, 1.0f);
     alSourcef(sound->source, AL_GAIN, 1.0f);
     alSourcei(sound->source, AL_LOOPING, 0);
