@@ -2212,7 +2212,14 @@ protected:
                                 const auto& c = s.commandInfos[ci];
                                 st << "\n* `" << c.name << "`";
                                 if (!c.description.empty()) {
-                                    st << " -- " << c.description;
+                                    std::string safeDesc;
+                                    safeDesc.reserve(c.description.size());
+                                    for (char ch : c.description) {
+                                        if (ch == '<') safeDesc += "&lt;";
+                                        else if (ch == '>') safeDesc += "&gt;";
+                                        else safeDesc.push_back(ch);
+                                    }
+                                    st << "  <color=#881337><b>\"" << safeDesc << "\"</b></color>";
                                 }
                             }
                             if (s.commandInfos.size() > showN) {
@@ -2231,8 +2238,8 @@ protected:
                         if (allowSkipHint) {
                             st << "\n\n"
                                << (isEnabled
-                                       ? "*Click checkbox or name to skip on **Apply & Reload** (session only; file on disk is untouched).*"
-                                       : "*Marked to skip -- click **Apply & Reload** below, or re-check to keep active.*");
+                                       ? "Click checkbox or name to skip on **Apply & Reload** *(session only; file on disk is untouched)*."
+                                       : "Marked to skip -- click **Apply & Reload** below, or re-check to keep active.");
                         }
                         return st.str();
                     };
@@ -2464,7 +2471,14 @@ protected:
                                             std::ostringstream ctip;
                                             ctip << "Run registered command `" << cmdName << "`";
                                             if (!cmdDesc.empty()) {
-                                                ctip << "\n\n*" << cmdDesc << "*";
+                                                std::string safeDesc;
+                                                safeDesc.reserve(cmdDesc.size());
+                                                for (char ch : cmdDesc) {
+                                                    if (ch == '<') safeDesc += "&lt;";
+                                                    else if (ch == '>') safeDesc += "&gt;";
+                                                    else safeDesc.push_back(ch);
+                                                }
+                                                ctip << "\n\n<color=#881337><b>\"" << safeDesc << "\"</b></color>";
                                             }
                                             ImGui::TimedTooltip::TextMD("%s", ctip.str().c_str());
                                         } else if (canCmdMenu) {
