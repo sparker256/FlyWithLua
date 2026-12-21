@@ -2106,16 +2106,11 @@ protected:
                 };
 
                 // Fixed popup width (never resizes or shifts horizontally when toggling zippies)
-                // and dynamic max height stopping cleanly above the bottom lua> bar; flips to
-                // right-alignment against the Scripts button if left-aligning would clip the window.
+                // and dynamic max height stopping cleanly above the bottom lua> bar; ImGee's
+                // native SlideToFit (ImGuiPopupAlign_Auto + clampToViewport) keeps it left-anchored
+                // under Scripts (N) and slides left only by the actual right-edge overflow!
                 const float hostLeft   = hostWinPos.x + 8.0f;
                 const float hostRight  = hostWinPos.x + hostWinSize.x - 8.0f;
-                const float scPrevMinX = (!mScStripState._slots_prev.empty())
-                                             ? mScStripState._slots_prev.back().rect_min.x
-                                             : ImGui::GetCursorScreenPos().x;
-                const float scPrevMaxX = (!mScStripState._slots_prev.empty())
-                                             ? mScStripState._slots_prev.back().rect_max.x
-                                             : (scPrevMinX + 90.0f);
                 const float estBtnBotY = (!mScStripState._slots_prev.empty())
                                              ? mScStripState._slots_prev.back().rect_max.y
                                              : (ImGui::GetCursorScreenPos().y + ImGui::GetFrameHeight());
@@ -2126,21 +2121,15 @@ protected:
                 }
                 const float availTotalH = std::max(140.0f, hostBottom - estPopY);
                 const float maxAllowedW = std::max(320.0f, hostRight - hostLeft);
-                const float roomRight   = std::max(0.0f, hostRight - scPrevMinX);
-                const float roomLeft    = std::max(0.0f, scPrevMaxX - hostLeft);
 
                 constexpr float kFixedScriptsPopW = 604.0f;
-                const bool useRightAlign = (roomRight < kFixedScriptsPopW) && (roomLeft > roomRight);
-                const float sideBudgetW  = std::max(320.0f, std::min(maxAllowedW, useRightAlign ? roomLeft : roomRight));
-                const float popW         = std::min(sideBudgetW, kFixedScriptsPopW);
+                const float popW = std::min(maxAllowedW, kFixedScriptsPopW);
 
                 // Stable column budgets inside the fixed popup width at crisp 15px menu font
                 const float actionsColW  = (openWindowScriptCount > 0) ? 114.0f : 66.0f;
                 const float innerTableW  = std::max(180.0f, popW - 34.0f - actionsColW - 16.0f);
                 const float nameColW     = std::max(130.0f, innerTableW * 0.57f);
                 const bool showDescCol   = (innerTableW - nameColW >= 80.0f);
-                const int scAlignOverride = useRightAlign ? static_cast<int>(ImGuiPopupAlign_Right)
-                                                          : static_cast<int>(ImGuiPopupAlign_Left);
 
                 int scPushedCols = 0;
                 if (skippedCount > 0) {
@@ -2153,7 +2142,7 @@ protected:
                 // ONLY by the Scripts popup and NEVER leaks into the closed button's TimedTooltip window!
                 ImGui::SetNextWindowSizeConstraints(ImVec2(popW, 0.0f), ImVec2(popW, availTotalH));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-                const bool scOpen = ImGui::BeginStripMenu(scBtnLabel, nullptr, true, 0.0f, -1, scAlignOverride);
+                const bool scOpen = ImGui::BeginStripMenu(scBtnLabel, nullptr);
                 ImGui::PopStyleVar();
                 if (scPushedCols > 0) {
                     ImGui::PopStyleColor(scPushedCols);
@@ -2363,7 +2352,7 @@ protected:
                                 bool enabled = (mPendingSkipKeys.find(s.key) == mPendingSkipKeys.end());
                                 if (allowCheckbox) {
                                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
-                                    if (ImGui::CheckboxLink("##ScChk", &enabled)) {
+                                    if (ImGui::MouseWheelCheckbox("##ScChk", &enabled)) {
                                         if (enabled) mPendingSkipKeys.erase(s.key);
                                         else mPendingSkipKeys.insert(s.key);
                                     }
@@ -2590,7 +2579,7 @@ protected:
                                         ImGui::AlignTextToFramePadding();
                                         bool wantEnable = (mPendingEnableKeys.find(sk.key) != mPendingEnableKeys.end());
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
-                                        if (ImGui::CheckboxLink("##ScSkipChk", &wantEnable)) {
+                                        if (ImGui::MouseWheelCheckbox("##ScSkipChk", &wantEnable)) {
                                             if (wantEnable) mPendingEnableKeys.insert(sk.key);
                                             else mPendingEnableKeys.erase(sk.key);
                                         }

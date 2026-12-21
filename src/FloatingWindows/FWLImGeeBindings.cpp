@@ -1538,6 +1538,17 @@ static int LuaSetDefaultToggleButtonScale(lua_State* L) {
     return 0;
 }
 
+static int LuaSetDefaultCheckboxScale(lua_State* L) {
+    float scale = static_cast<float>(luaL_checknumber(L, 1));
+    ImGui::SetDefaultCheckboxScale(scale);
+    return 0;
+}
+
+static int LuaGetDefaultCheckboxScale(lua_State* L) {
+    lua_pushnumber(L, ImGui::GetDefaultCheckboxScale());
+    return 1;
+}
+
 static int LuaSetDefaultToggleButtonColors(lua_State* L) {
     ImU32 col_on    = ParseLuaColor(L, 1);
     ImU32 col_off   = ParseLuaColor(L, 2);
@@ -3313,6 +3324,7 @@ static int LuaBeginAnchoredPopup(lua_State* L) {
     const char* str_id = luaL_checkstring(L, 1);
     ImGuiWindowFlags flags = 0;
     bool opaque_popup = true;
+    bool clamp_to_viewport = true;
     int top = lua_gettop(L);
     if (top >= 2 && !lua_isnil(L, 2)) {
         flags = static_cast<ImGuiWindowFlags>(lua_tointeger(L, 2));
@@ -3320,7 +3332,10 @@ static int LuaBeginAnchoredPopup(lua_State* L) {
     if (top >= 3 && !lua_isnil(L, 3)) {
         opaque_popup = (lua_toboolean(L, 3) != 0);
     }
-    bool open = ImGui::BeginAnchoredPopup(str_id, flags, opaque_popup);
+    if (top >= 4 && !lua_isnil(L, 4)) {
+        clamp_to_viewport = (lua_toboolean(L, 4) != 0);
+    }
+    bool open = ImGui::BeginAnchoredPopup(str_id, flags, opaque_popup, clamp_to_viewport);
     lua_pushboolean(L, open);
     return 1;
 }
@@ -3387,6 +3402,7 @@ static int LuaBeginMenuStrip(lua_State* L) {
         readBool("dynamic_cursors", "dynamicCursors", cfg.dynamicCursors);
         readFloat("anchor_gap_y", "anchorGapY", cfg.anchorGapY);
         readBool("opaque_popup", "opaquePopup", cfg.opaquePopup);
+        readBool("clamp_to_viewport", "clampToViewport", cfg.clampToViewport);
     }
 
     bool ok = ImGui::BeginMenuStrip(str_id, has_cfg ? &cfg : nullptr);
@@ -5224,6 +5240,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaToggleButtons);                  lua_setfield(L, -2, "toggle_buttons");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonScale);    lua_setfield(L, -2, "SetDefaultToggleButtonScale");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonScale);    lua_setfield(L, -2, "set_default_toggle_button_scale");
+    lua_pushcfunction(L, LuaSetDefaultCheckboxScale);        lua_setfield(L, -2, "SetDefaultCheckboxScale");
+    lua_pushcfunction(L, LuaSetDefaultCheckboxScale);        lua_setfield(L, -2, "set_default_checkbox_scale");
+    lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "GetDefaultCheckboxScale");
+    lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "get_default_checkbox_scale");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "SetDefaultToggleButtonColors");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "set_default_toggle_button_colors");
 
