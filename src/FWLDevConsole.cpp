@@ -2543,7 +2543,9 @@ protected:
                                                  const ImVec4& accentText, ImU32 bandBg, ImU32 bandBgHov,
                                                  float* outSectionTopY = nullptr,
                                                  const char* rightBtnLabel = nullptr, bool* rightBtnClicked = nullptr,
-                                                 const char* rightBtnTip = nullptr) {
+                                                 const char* rightBtnTip = nullptr,
+                                                 const char* originBadgeLbl = nullptr,
+                                                 const ImVec4& originBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f)) {
                         if (drewFirstSection) {
                             ImGui::Dummy(ImVec2(0.0f, 5.0f));
                         }
@@ -2589,7 +2591,15 @@ protected:
 
                         if (boldFont) pushMenuFont(boldFont);
                         const float textY = pMin.y + (hdrH - ImGui::GetTextLineHeight()) * 0.5f;
-                        ImGui::SetCursorScreenPos(ImVec2(pMin.x + 8.0f + hdrFontSz * 1.05f, textY));
+                        float cursorX = pMin.x + 8.0f + hdrFontSz * 1.05f;
+                        if (originBadgeLbl && *originBadgeLbl) {
+                            const ImVec4 badgeFg(1.0f, 1.0f, 1.0f, 1.0f);
+                            const float badgeW = ImGui::Detail::CalcCapsuleWidth(originBadgeLbl, false);
+                            ImGui::SetCursorScreenPos(ImVec2(cursorX, textY - 0.5f));
+                            ImGui::Badge(originBadgeLbl, originBadgeBg, &badgeFg);
+                            cursorX += badgeW + 6.0f;
+                        }
+                        ImGui::SetCursorScreenPos(ImVec2(cursorX, textY));
                         ImGui::TextColored(accentText, "%s", title);
                         if (boldFont) ImGui::PopFont();
 
@@ -2859,7 +2869,8 @@ protected:
 
                         if (!addonsSec.empty()) {
                             float secTopY = 0.0f;
-                            drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen, secAccent, secBg, secBgHov, &secTopY);
+                            drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen, secAccent, secBg, secBgHov, &secTopY,
+                                              nullptr, nullptr, nullptr, "A", ImVec4(0.427f, 0.157f, 0.851f, 1.0f));
                             if (mSecAddonsOpen) {
                                 drawScriptRows(addonsSec, true);
                                 maybeScrollExpandedSection("SecAddons", secTopY);
@@ -2867,7 +2878,8 @@ protected:
                         }
                         if (!scriptsSec.empty()) {
                             float secTopY = 0.0f;
-                            drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size(), mSecScriptsOpen, secAccent, secBg, secBgHov, &secTopY);
+                            drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size(), mSecScriptsOpen, secAccent, secBg, secBgHov, &secTopY,
+                                              nullptr, nullptr, nullptr, "S", ImVec4(0.145f, 0.388f, 0.922f, 1.0f));
                             if (mSecScriptsOpen) {
                                 drawScriptRows(scriptsSec, true);
                                 maybeScrollExpandedSection("SecScripts", secTopY);
@@ -2875,7 +2887,8 @@ protected:
                         }
                         if (!manualSec.empty()) {
                             float secTopY = 0.0f;
-                            drawSectionHeader("SecManual", "Run Manually", manualSec.size(), mSecManualOpen, secAccent, secBg, secBgHov, &secTopY);
+                            drawSectionHeader("SecManual", "Run Manually", manualSec.size(), mSecManualOpen, secAccent, secBg, secBgHov, &secTopY,
+                                              nullptr, nullptr, nullptr, "M", ImVec4(0.059f, 0.463f, 0.431f, 1.0f));
                             if (mSecManualOpen) {
                                 drawScriptRows(manualSec, true);
                                 maybeScrollExpandedSection("SecManual", secTopY);
@@ -3029,7 +3042,7 @@ protected:
                             drawSectionHeader("SecInternals", "Internals/ (Core -- read-only)", internalsSec.size(), mSecInternalsOpen,
                                               ImVec4(0.72f, 0.76f, 0.82f, 0.95f),
                                               IM_COL32(46, 52, 62, 160), IM_COL32(60, 68, 82, 200),
-                                              &secTopY);
+                                              &secTopY, nullptr, nullptr, nullptr, "I", ImVec4(0.278f, 0.333f, 0.412f, 1.0f));
                             if (mSecInternalsOpen) {
                                 drawScriptRows(internalsSec, false);
                                 maybeScrollExpandedSection("SecInternals", secTopY);
