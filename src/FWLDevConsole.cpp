@@ -2313,6 +2313,10 @@ protected:
                             st << (isEnabled
                                        ? "Click to skip on **Apply & Reload** *(session only; disk untouched)*."
                                        : "**Not applied yet** -- click **Apply** below to take effect *(closing without Apply discards this change)*.");
+                        } else if (!hasPrior) {
+                            st << (s.origin == flywithlua::ScriptOrigin::Internal
+                                       ? "*Core FlyWithLua internal module (`Internals/` -- read-only; loaded automatically at startup).*"
+                                       : "*Loaded script (no registered macros or commands).*");
                         }
                         return st.str();
                     };
@@ -2770,7 +2774,6 @@ protected:
                                                                   canFocus ? ImVec2(0.0f, 0.0f) : ImVec2(singleActW, 0.0f))) {
                                                 gPendingScriptAction = PendingScriptAction::OpenOrFocus;
                                                 gPendingScriptKey = s.key;
-                                                ImGui::CloseCurrentPopup();
                                             }
                                             if (canFocus) {
                                                 ImGui::PopStyleColor(2);
@@ -2787,7 +2790,6 @@ protected:
                                             if (ImGui::ButtonLink("Run##ScRunCmd", ImVec2(singleActW, 0.0f))) {
                                                 gPendingScriptAction = PendingScriptAction::RunCommand;
                                                 gPendingScriptKey = cmdName;
-                                                ImGui::CloseCurrentPopup();
                                             }
                                             std::ostringstream ctip;
                                             ctip << "Run registered command `" << cmdName << "`";
@@ -2830,7 +2832,6 @@ protected:
                                                         ImGui::CloseCurrentPopup();
                                                         ImGui::PopID();
                                                         ImGui::EndPopup();
-                                                        ImGui::CloseCurrentPopup();
                                                         goto doneCmdPopup;
                                                     }
                                                     ImGui::TimedTooltip::TextMD("Run command `%s`", cn.c_str());
@@ -2845,7 +2846,6 @@ protected:
                                             if (ImGui::ButtonLink("Close##ScClose")) {
                                                 gPendingScriptAction = PendingScriptAction::CloseWindows;
                                                 gPendingScriptKey = s.key;
-                                                ImGui::CloseCurrentPopup();
                                             }
                                             ImGui::TimedTooltip::TextMD("Close this script's open window(s) immediately (no reload).");
                                         }
@@ -2920,7 +2920,6 @@ protected:
                             if (loadAllClicked) {
                                 gPendingScriptAction = PendingScriptAction::ClearAllSkippedAndLoad;
                                 gPendingScriptKey.clear();
-                                ImGui::CloseCurrentPopup();
                             }
                             if (mSecSkippedOpen) {
                                 const float skipActColW = (anySkippedHasOpen ? 250.0f : 152.0f) + actRightBerth;
@@ -3006,7 +3005,6 @@ protected:
                                         if (ImGui::ButtonLink("Load##ScUnskipOne", ImVec2(loadW, 0.0f))) {
                                             gPendingScriptAction = PendingScriptAction::UnskipAndLoad;
                                             gPendingScriptKey = sk.key;
-                                            ImGui::CloseCurrentPopup();
                                         }
                                         ImGui::TimedTooltip::TextMD(
                                             sk.isPersistent
@@ -3019,7 +3017,6 @@ protected:
                                             if (ImGui::ButtonLink("Load & Open##ScUnskipOpen")) {
                                                 gPendingScriptAction = PendingScriptAction::UnskipAndOpen;
                                                 gPendingScriptKey = sk.key;
-                                                ImGui::CloseCurrentPopup();
                                             }
                                             ImGui::PopStyleColor(2);
                                             ImGui::TimedTooltip::TextMD(
@@ -3093,7 +3090,6 @@ protected:
                             mPendingSkipKeys.clear();
                             mPendingEnableKeys.clear();
                             mPersistPendingSkips = false;
-                            ImGui::CloseCurrentPopup();
                         }
                         ImGui::PopStyleColor(2);
                         ImGui::TimedTooltip::TextMD(
