@@ -75,6 +75,7 @@ extern int subfolder_sets_script_directory;
 extern int check_for_updates;
 extern std::string skipped_update_version;
 extern long long remind_update_after_epoch;
+extern std::string disabled_scripts_pref;
 extern std::string imgui_custom_font1;
 extern std::string imgui_custom_font2;
 extern std::string imgui_custom_font3;
@@ -141,6 +142,7 @@ struct SkippedScriptSummary {
     ScriptOrigin origin = ScriptOrigin::UserScript;
     bool isSubfolder = false;
     bool hadOpenAction = false;
+    bool isPersistent = false;
 };
 
 enum class ScriptOpenResult {
@@ -155,9 +157,12 @@ std::vector<SkippedScriptSummary> GetSessionSkippedScripts();
 ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* outMacroName = nullptr);
 bool CloseScriptWindowsByKey(const std::string& key);
 bool ExecuteRegisteredCommandOnce(const std::string& commandName);
+void LoadPersistentDisabledScriptsFromPref(const std::string& rawPref);
+bool SetSkippedScriptPersistent(const std::string& key, bool persistent);
 void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,
-                               bool openIfLazy = false);
+                               bool openIfLazy = false,
+                               bool persistSkips = false);
 void SkipScriptForSessionAndReload(const std::string& key);
 void UnskipScriptForSessionAndReload(const std::string& key);
 void ClearAllSessionSkippedScriptsAndReload();

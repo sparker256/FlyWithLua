@@ -93,6 +93,10 @@ void flywithlua::process_read_ini_file()
   check_for_updates = 1;
   readOptionAsInt("CheckForUpdates", &check_for_updates);
   skipped_update_version = getOptionToString("SkippedUpdateVersion");
+
+  // Persistently disabled scripts (relative display names separated by ';')
+  disabled_scripts_pref = getOptionToString("DisabledScripts");
+  flywithlua::LoadPersistentDisabledScriptsFromPref(disabled_scripts_pref);
   remind_update_after_epoch = 0;
   std::string remindEpochStr = getOptionToString("RemindUpdateAfterEpoch");
   if (!remindEpochStr.empty()) {
