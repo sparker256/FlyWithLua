@@ -2168,7 +2168,7 @@ protected:
 
                     const bool hasPendingBatch = (!mPendingSkipKeys.empty() || !mPendingEnableKeys.empty());
                     const float headerUsedH    = ImGui::GetCursorPosY();
-                    const float footerReserveH = hasPendingBatch ? (ImGui::GetFrameHeight() + 18.0f) : 0.0f;
+                    const float footerReserveH = hasPendingBatch ? (ImGui::GetFrameHeight() + ImGui::GetTextLineHeightWithSpacing() + 20.0f) : 0.0f;
                     const float bodyMaxH       = std::max(80.0f, availTotalH - headerUsedH - footerReserveH - 12.0f);
                     float estInitH = 0.0f;
                     if (mLastScriptsBodyH <= 1.0f) {
@@ -2312,7 +2312,7 @@ protected:
                             addGap();
                             st << (isEnabled
                                        ? "Click to skip on **Apply & Reload** *(session only; disk untouched)*."
-                                       : "Marked to skip -- click **Apply & Reload**, or re-check to keep active.");
+                                       : "**Not applied yet** -- click **Apply** below to take effect *(closing without Apply discards this change)*.");
                         }
                         return st.str();
                     };
@@ -2962,7 +2962,7 @@ protected:
                                         const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
                                         const std::string skBody =
                                             wantEnable
-                                                ? "Marked to re-enable -- click **Load Selected** below, or uncheck to keep skipped."
+                                                ? "**Not applied yet** -- click **Load Selected** below to take effect *(closing without applying discards this change)*."
                                                 : (sk.isPersistent
                                                        ? "**Disabled across restarts** *(saved in `fwl_prefs.ini`; file on disk is untouched)*.\n\nUncheck **Remember** to switch back to session-only, or click **Load** to re-enable."
                                                        : "Skipped for this session *(disk untouched)*.\n\nCheck **Remember** to keep off across restarts, or click **Load** to re-enable.");
@@ -3057,6 +3057,10 @@ protected:
                     if (hasPendingBatch) {
                         ImGui::Separator();
                         const bool needsReload = !mPendingSkipKeys.empty();
+                        ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.34f, 1.0f),
+                                           needsReload
+                                               ? "Not applied yet -- click Apply below, or closing will discard changes."
+                                               : "Not applied yet -- click Load Selected below, or closing will discard changes.");
                         char applyLbl[96];
                         if (needsReload && !mPendingEnableKeys.empty()) {
                             std::snprintf(applyLbl, sizeof(applyLbl),
@@ -3105,11 +3109,12 @@ protected:
                                 "When you click **Apply, Save & Reload**, save unchecked scripts to `DisabledScripts` in `fwl_prefs.ini` so they stay disabled across X-Plane restarts *(files on disk are untouched)*.");
                         }
                         ImGui::SameLine();
-                        if (ImGui::ButtonLink("Reset##ScResetBatch")) {
+                        if (ImGui::ButtonLink("Discard##ScResetBatch")) {
                             mPendingSkipKeys.clear();
                             mPendingEnableKeys.clear();
                             mPersistPendingSkips = false;
                         }
+                        ImGui::TimedTooltip::TextMD("Discard all pending checkbox changes above without applying.");
                     }
 
                     if (bodyFont) ImGui::PopFont();
