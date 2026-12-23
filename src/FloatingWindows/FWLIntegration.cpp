@@ -2086,40 +2086,38 @@ bool FindAndQuarantine (lua_State *L)
     return false;
   }
 
-  int result = 0;
-  int wait = 0;
-  lua_Debug debug;
+  lua_Debug debug{};
   // 1 here means the function which called the current function.
-  if (!lua_getstack(L, 1, &debug)) { /* Oops, panic or something... */ }
-  if (!lua_getinfo(L, "S", &debug)) { /* Oops, panic again! */ }
-
-  std::ostringstream oss_function_script_path, oss_script_name, oss_script_path_name, oss_quarantine_path_name;
-  oss_function_script_path << "FlyWithLua Info: Function Script Path From Stack " << debug.short_src;
-  std::string ScriptName = debug.short_src;
-  const size_t last_slash_idx = ScriptName.find_last_of("/");
+  std::string rawSourcePath;
+  if (lua_getstack(L, 1, &debug) && lua_getinfo(L, "S", &debug))
+  {
+    if (debug.source && debug.source[0] == '@')
+    {
+      rawSourcePath = debug.source + 1;
+    }
+    else if (debug.short_src[0] != '\0')
+    {
+      rawSourcePath = debug.short_src;
+    }
+  }
+  std::string ScriptName = rawSourcePath;
+  const size_t last_slash_idx = ScriptName.find_last_of("/\\");
   if (std::string::npos != last_slash_idx)
   {
     ScriptName.erase(0, last_slash_idx + 1);
   }
 
-  oss_script_name << "FlyWithLua Info: Function Script Name From Stack " << ScriptName;
-
-  oss_script_path_name << flywithlua::scriptDir << "/" << ScriptName;
-  std::string script_path_name = oss_script_path_name.str();
-
-  oss_quarantine_path_name << flywithlua::quarantineDir << ScriptName;
-  std::string quarantine_path_name = oss_quarantine_path_name.str();
-
-  result = rename(script_path_name.c_str(), quarantine_path_name.c_str());
-  if (result == 0)
+  std::string movedDest;
+  if (!rawSourcePath.empty() && flywithlua::MoveScriptOrSubfolderToQuarantine(rawSourcePath, &movedDest))
   {
     flywithlua::logMsg(logToDevCon,
-                         ("FlyWithLua Info: 3rd Moved Bad Script to " + quarantine_path_name));
+                       ("FlyWithLua Info: 3rd Moved Bad Script to " + flywithlua::ShortenPluginPathsInMessage(movedDest)));
   }
   else
   {
     flywithlua::logMsg(logToDevCon,
-                         ("FlyWithLua Info: Could not move bad script to " + quarantine_path_name));
+                       ("FlyWithLua Info: Could not move bad script to " +
+                        flywithlua::ShortenPluginPathsInMessage(movedDest.empty() ? (flywithlua::quarantineDir + ScriptName) : movedDest)));
   }
 
   flywithlua::LuaIsRunning = false;

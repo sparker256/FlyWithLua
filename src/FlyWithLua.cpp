@@ -10024,6 +10024,147 @@ static std::vector<std::string> DiscoverScriptsToLoad(const std::string& scriptD
     return scriptsToLoad;
 }
 
+static bool MoveFileOrDirectoryWithMerge(const std::filesystem::path& src, const std::filesystem::path& dst)
+{
+    std::error_code ec;
+    if (!std::filesystem::exists(src, ec))
+    {
+        return false;
+    }
+    if (!dst.parent_path().empty())
+    {
+        std::filesystem::create_directories(dst.parent_path(), ec);
+    }
+
+    // Fast atomic path when destination does not yet exist
+    if (!std::filesystem::exists(dst, ec))
+    {
+        std::filesystem::rename(src, dst, ec);
+        if (!ec)
+        {
+            return true;
+        }
+    }
+
+    // Destination already exists (or cross-device move):
+    if (std::filesystem::is_directory(src, ec))
+    {
+        std::filesystem::create_directories(dst, ec);
+        if (ec) return false;
+        bool allOk = true;
+        for (const auto& entry : std::filesystem::directory_iterator(src, ec))
+        {
+            if (ec) { allOk = false; break; }
+            const std::filesystem::path childDst = dst / entry.path().filename();
+            if (!MoveFileOrDirectoryWithMerge(entry.path(), childDst))
+            {
+                allOk = false;
+            }
+        }
+        if (allOk)
+        {
+            std::filesystem::remove_all(src, ec);
+        }
+        return allOk;
+    }
+
+    // Regular file overwrite / copy+remove fallback
+    std::filesystem::remove(dst, ec);
+    ec.clear();
+    std::filesystem::rename(src, dst, ec);
+    if (!ec)
+    {
+        return true;
+    }
+    ec.clear();
+    std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec)
+    {
+        return false;
+    }
+    std::filesystem::remove(src, ec);
+    return true;
+}
+
+bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest)
+{
+    if (pathOrRel.empty() || scriptDir.empty() || quarantineDir.empty())
+    {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
+    if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
+
+    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pScripts / pInput);
+    std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
+    if (pCanon.empty()) pCanon = pFull.lexically_normal();
+
+    // Compute path relative to Scripts/
+    std::filesystem::path rel = std::filesystem::relative(pCanon, pScripts, ec);
+    if (ec || rel.empty())
+    {
+        // Fallback: use filename only if path was outside Scripts/
+        rel = pCanon.filename();
+    }
+    const std::string relStr = rel.generic_string();
+    if (relStr.empty() || relStr.rfind("..", 0) == 0)
+    {
+        return false;
+    }
+
+    const size_t slashPos = relStr.find('/');
+    if (slashPos != std::string::npos)
+    {
+        // Subfolder add-on: move the ENTIRE 1-level subfolder (preserving skunkcrafts_updater.cfg,
+        // helper scripts, notes/, assets, etc. as one intact unit).
+        const std::string subFolderName = relStr.substr(0, slashPos);
+        const std::filesystem::path srcFolder = pScripts / subFolderName;
+        const std::filesystem::path dstFolder = std::filesystem::path(quarantineDir) / subFolderName;
+        if (outMovedDest) *outMovedDest = dstFolder.generic_string();
+        return MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+    }
+
+    // Root script inside Scripts/: move the single script file
+    const std::filesystem::path srcFile = pScripts / relStr;
+    const std::filesystem::path dstFile = std::filesystem::path(quarantineDir) / relStr;
+    if (outMovedDest) *outMovedDest = dstFile.generic_string();
+    return MoveFileOrDirectoryWithMerge(srcFile, dstFile);
+}
+
+bool ReturnQuarantinedScriptOrSubfolder(const std::string& relPath, std::string* outMovedDest)
+{
+    if (relPath.empty() || scriptDir.empty() || quarantineDir.empty())
+    {
+        return false;
+    }
+    std::string normRel = relPath;
+    for (char& ch : normRel) {
+        if (ch == '\\') ch = '/';
+    }
+    while (!normRel.empty() && normRel.front() == '/') normRel.erase(0, 1);
+    if (normRel.empty() || normRel.rfind("..", 0) == 0)
+    {
+        return false;
+    }
+
+    const size_t slashPos = normRel.find('/');
+    if (slashPos != std::string::npos)
+    {
+        const std::string subFolderName = normRel.substr(0, slashPos);
+        const std::filesystem::path srcFolder = std::filesystem::path(quarantineDir) / subFolderName;
+        const std::filesystem::path dstFolder = std::filesystem::path(scriptDir) / subFolderName;
+        if (outMovedDest) *outMovedDest = dstFolder.generic_string();
+        return MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+    }
+
+    const std::filesystem::path srcFile = std::filesystem::path(quarantineDir) / normRel;
+    const std::filesystem::path dstFile = std::filesystem::path(scriptDir) / normRel;
+    if (outMovedDest) *outMovedDest = dstFile.generic_string();
+    return MoveFileOrDirectoryWithMerge(srcFile, dstFile);
+}
+
 static std::vector<std::string> DiscoverQuarantinedScripts(const std::string& qDir)
 {
     std::vector<std::string> qtFiles;
@@ -10070,7 +10211,6 @@ bool ReadAllScriptFiles()
     char PlaneAuthor[SHORTSRTING]     = "";
     int  k;
     int  NumberOfFiles;
-    int  result;
 
     // get starting time
     clock_t time_start = clock();
@@ -10246,23 +10386,18 @@ bool ReadAllScriptFiles()
             }
             if (developer_mode == 0)
             {
-                // Need to move bad script to "Scripts (Quarantine)") and then run ReadAllScriptFiles().
-                std::ostringstream oss_QuaPathAndName;
-                oss_QuaPathAndName << quarantineDir << FileToLoad;
-                auto QuaPathAndName = oss_QuaPathAndName.str();
-                std::error_code ec_q;
-                std::filesystem::create_directories(std::filesystem::path(QuaPathAndName).parent_path(), ec_q);
-                result = rename(ScrPathAndName.c_str(), QuaPathAndName.c_str());
-                if (result == 0)
+                // Move bad script (or entire 1-level subfolder add-on) to "Scripts (Quarantine)" and reload.
+                std::string movedDest;
+                if (MoveScriptOrSubfolderToQuarantine(FileToLoad, &movedDest))
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: 1st Moved Bad Script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
+                           ("FlyWithLua Info: 1st Moved Bad Script to " + ShortenPluginPathsInMessage(movedDest)));
                     bad_script_count = bad_script_count + 1;
                 }
                 else
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
+                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(movedDest.empty() ? (quarantineDir + FileToLoad) : movedDest)));
                     LuaIsRunning = false;
                     // Added this break to prevent CTD from flooding the Log.txt file.
                     break;
@@ -10283,23 +10418,18 @@ bool ReadAllScriptFiles()
             }
             if (developer_mode == 0)
             {
-                // Need to move bad script to "Scripts (Quarantine)") and then run ReadAllScriptFiles().
-                std::ostringstream oss_QuaPathAndName;
-                oss_QuaPathAndName << quarantineDir << FileToLoad;
-                auto QuaPathAndName = oss_QuaPathAndName.str();
-                std::error_code ec_q;
-                std::filesystem::create_directories(std::filesystem::path(QuaPathAndName).parent_path(), ec_q);
-                result = rename(ScrPathAndName.c_str(), QuaPathAndName.c_str());
-                if (result == 0)
+                // Move bad script (or entire 1-level subfolder add-on) to "Scripts (Quarantine)" and reload.
+                std::string movedDest;
+                if (MoveScriptOrSubfolderToQuarantine(FileToLoad, &movedDest))
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: 2nd Moved Bad Script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
+                           ("FlyWithLua Info: 2nd Moved Bad Script to " + ShortenPluginPathsInMessage(movedDest)));
                     bad_script_count = bad_script_count + 1;
                 }
                 else
                 {
                     logMsg(logToDevCon,
-                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(QuaPathAndName)));
+                           ("FlyWithLua Info: Could not move bad script to " + ShortenPluginPathsInMessage(movedDest.empty() ? (quarantineDir + FileToLoad) : movedDest)));
                     LuaIsRunning = false;
                     // Added this break to prevent CTD from flooding the Log.txt file.
                     break;
@@ -10384,7 +10514,6 @@ bool ReadAllQuarantinedScriptFiles()
     logMsg(logToDevCon, "FlyWithLua Info: Searching for Lua quarantined script files");
     std::vector<std::string> qtFiles = DiscoverQuarantinedScripts(quarantineDir);
     int NumberOfQtFiles = static_cast<int>(qtFiles.size());
-    int Qt_result;
 
     // are enough files in the folder to read them out?
     if (NumberOfQtFiles == 0)
@@ -10407,36 +10536,33 @@ bool ReadAllQuarantinedScriptFiles()
 
     logMsg(logToDevCon, "FlyWithLua Info: Sorting Lua quarantined script files");
 
-    // reading out the files into a string step by step
+    // Move quarantined scripts (and entire 1-level subfolder add-ons) back from
+    // "Scripts (Quarantine)" to "Scripts". Deduplicate subfolder names in case a
+    // subfolder contains multiple .lua files so we move the whole folder once cleanly.
+    std::unordered_set<std::string> movedSubfolders;
     for (int Qt_k = 0; Qt_k < NumberOfQtFiles; Qt_k++)
     {
         const std::string& QtFileToLoad = qtFiles[Qt_k];
+        const size_t slashPos = QtFileToLoad.find('/');
+        if (slashPos != std::string::npos)
+        {
+            const std::string subName = QtFileToLoad.substr(0, slashPos);
+            if (!movedSubfolders.insert(subName).second)
+            {
+                continue; // Already moved the entire subfolder
+            }
+        }
 
-        // load the quarantined script file
-        std::ostringstream oss_QtPathAndName;
-        oss_QtPathAndName << quarantineDir << QtFileToLoad;
-        auto QtPathAndName = oss_QtPathAndName.str();
-
-        // Need to move quarantined script from "Scripts (Quarantine)" to "Scripts"
-        // After all quarantined scripts have been moved and some delay run ReadAllScriptFiles().
-        std::ostringstream oss_OkPathAndName;
-        oss_OkPathAndName << scriptDir << "/" << QtFileToLoad;
-        auto OkPathAndName = oss_OkPathAndName.str();
-
-        std::error_code ec;
-        std::filesystem::create_directories(std::filesystem::path(OkPathAndName).parent_path(), ec);
-
-        Qt_result = rename(QtPathAndName.c_str(), OkPathAndName.c_str());
-        if (Qt_result == 0)
+        std::string movedDest;
+        if (ReturnQuarantinedScriptOrSubfolder(QtFileToLoad, &movedDest))
         {
             logMsg(logToDevCon,
-                   ("FlyWithLua Info: Returning Quarantine Script " + OkPathAndName));
-            std::filesystem::remove(std::filesystem::path(QtPathAndName).parent_path(), ec);
+                   ("FlyWithLua Info: Returning Quarantine Script " + ShortenPluginPathsInMessage(movedDest)));
         }
         else
         {
             logMsg(logToDevCon,
-                   ("FlyWithLua Info: Could Not Return Quarantine Script " + OkPathAndName));
+                   ("FlyWithLua Info: Could Not Return Quarantine Script " + ShortenPluginPathsInMessage(movedDest.empty() ? (scriptDir + "/" + QtFileToLoad) : movedDest)));
         }
     }
 

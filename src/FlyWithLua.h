@@ -166,6 +166,8 @@ void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
 void SkipScriptForSessionAndReload(const std::string& key);
 void UnskipScriptForSessionAndReload(const std::string& key);
 void ClearAllSessionSkippedScriptsAndReload();
+bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest = nullptr);
+bool ReturnQuarantinedScriptOrSubfolder(const std::string& relPath, std::string* outMovedDest = nullptr);
 }
 
 #endif
