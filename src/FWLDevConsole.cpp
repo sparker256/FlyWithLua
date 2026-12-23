@@ -2274,6 +2274,11 @@ protected:
                         const char* macroPillBg  = isEnabled ? "#0F6B5B" : "#0D7A6D";
                         const char* cmdDescColor = isEnabled ? "#881337" : "#FDA4AF";
 
+                        if (!s.stubTargetPath.empty()) {
+                            addGap();
+                            st << "**Launches:** `" << escapeMd(flywithlua::ShortenPluginPathsInMessage(s.stubTargetPath), false) << "`";
+                        }
+
                         if (s.macros.size() == 1) {
                             addGap();
                             st << "**Macro:** <b><pill bg=" << macroPillBg << " fg=#FFFFFF>"

@@ -124,6 +124,7 @@ struct LoadedScriptSummary {
     std::string key;
     std::string fullPath;
     std::string displayName;
+    std::string stubTargetPath; // Non-empty when this Scripts/ file is a run_script() launcher stub
     ScriptOrigin origin = ScriptOrigin::UserScript;
     int loadOrder = 0;
     std::vector<std::string> macros;

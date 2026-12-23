@@ -597,7 +597,8 @@ struct LoadedScriptRecord
 {
     std::string              fullPath;
     std::string              displayName;
-    std::string              subfolderDir; // Canonical parent dir for SubfolderAddon prefix matching
+    std::string              subfolderDir;   // Canonical parent dir for SubfolderAddon prefix matching
+    std::string              stubTargetPath; // Canonical target loaded via run_script() when this is a launcher stub
     ScriptOrigin             origin = ScriptOrigin::UserScript;
     int                      loadOrder = 0;
     std::vector<std::string> macros;
@@ -927,6 +928,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.key = key;
         s.fullPath = rec.fullPath;
         s.displayName = rec.displayName;
+        s.stubTargetPath = rec.stubTargetPath;
         s.origin = rec.origin;
         s.loadOrder = rec.loadOrder;
         s.macros = rec.macros;
@@ -8566,6 +8568,13 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         // Launcher stub sub-load: map target file back to its parent stub so callbacks/windows
         // resolve cleanly to the stub and later run_script() calls won't double-load it.
         s_StubAliasToOwnerKey[canonKey] = parentOwnerKey;
+        LoadedScriptRecord& parentRec = s_LoadedScripts[parentOwnerKey];
+        parentRec.stubTargetPath = resolvedPath;
+        if (isSubfolder)
+        {
+            parentRec.origin = ScriptOrigin::SubfolderAddon;
+            if (!subfolderDir.empty()) parentRec.subfolderDir = subfolderDir;
+        }
         for (int i = macroBefore + 1; i <= MacroTableLastElement; ++i)
         {
             if (MacroTable[i].OwnerScriptKey.empty())
@@ -8580,7 +8589,11 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         rec.fullPath = resolvedPath;
         rec.displayName = shortName;
         if (!subfolderDir.empty()) rec.subfolderDir = subfolderDir;
-        rec.origin = origin;
+        // Preserve SubfolderAddon promotion if a root Scripts/ stub loaded a Scripts (disabled)/<Subfolder>/ add-on
+        if (rec.origin != ScriptOrigin::SubfolderAddon || origin == ScriptOrigin::Internal)
+        {
+            rec.origin = origin;
+        }
         if (rec.loadOrder == 0) rec.loadOrder = ++s_LoadedScriptOrderCounter;
         for (int i = macroBefore + 1; i <= MacroTableLastElement; ++i)
         {
@@ -10123,9 +10136,33 @@ static bool MoveFileOrDirectoryWithMerge(const std::filesystem::path& src, const
     return true;
 }
 
+// If a crashing script was loaded via a Scripts/ launcher stub (e.g. Scripts (disabled)/CockpitNotes/CockpitNotes.lua
+// launched by Scripts/CockpitNotes.lua), map Quarantine to the owning 1 KB stub inside Scripts/ so the canonical
+// files stay safely in Scripts (disabled)/ for SCU updates and Return All puts the stub right back in Scripts/.
+static std::string ResolveQuarantinePathForStub(const std::string& pathOrRel)
+{
+    if (pathOrRel.empty() || s_StubAliasToOwnerKey.empty())
+    {
+        return pathOrRel;
+    }
+    const std::string canonKey = NormalizeLoadedScriptKey(pathOrRel);
+    auto aliasIt = s_StubAliasToOwnerKey.find(canonKey);
+    if (aliasIt != s_StubAliasToOwnerKey.end())
+    {
+        auto recIt = s_LoadedScripts.find(aliasIt->second);
+        if (recIt != s_LoadedScripts.end() && !recIt->second.fullPath.empty())
+        {
+            return recIt->second.fullPath;
+        }
+        return aliasIt->second;
+    }
+    return pathOrRel;
+}
+
 bool IsPathInsideScriptsDir(const std::string& pathOrRel)
 {
-    if (pathOrRel.empty() || scriptDir.empty())
+    const std::string effectivePath = ResolveQuarantinePathForStub(pathOrRel);
+    if (effectivePath.empty() || scriptDir.empty())
     {
         return false;
     }
@@ -10133,7 +10170,7 @@ bool IsPathInsideScriptsDir(const std::string& pathOrRel)
     std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
     if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
 
-    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pInput(effectivePath);
     std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pScripts / pInput);
     std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
     if (pCanon.empty()) pCanon = pFull.lexically_normal();
@@ -10154,7 +10191,8 @@ bool IsPathInsideScriptsDir(const std::string& pathOrRel)
 
 bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest)
 {
-    if (pathOrRel.empty() || scriptDir.empty() || quarantineDir.empty())
+    const std::string effectivePath = ResolveQuarantinePathForStub(pathOrRel);
+    if (effectivePath.empty() || scriptDir.empty() || quarantineDir.empty())
     {
         return false;
     }
@@ -10162,7 +10200,7 @@ bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string
     std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
     if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
 
-    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pInput(effectivePath);
     std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pScripts / pInput);
     std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
     if (pCanon.empty()) pCanon = pFull.lexically_normal();
@@ -10431,7 +10469,8 @@ bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const M
         << "--     to keep it off across restarts without touching files on disk.\n"
         << "-- ============================================================================\n"
         << "\n"
-        << "run_script(SCRIPTS_DISABLED_DIRECTORY .. \"" << spec.disabledRelPath << "\")\n";
+        << "local ok, err = run_script(SCRIPTS_DISABLED_DIRECTORY .. \"" << spec.disabledRelPath << "\")\n"
+        << "if not ok then error(err or \"failed to load bundled script\", 0) end\n";
     out.flush();
     return out.good();
 }
@@ -10761,7 +10800,21 @@ bool ReadAllScriptFiles()
             entry.key = scrCanonKey;
             entry.fullPath = ScrPathAndName;
             entry.displayName = NormalizePersistentScriptDisplayKey(FileToLoad);
-            entry.origin = isSubfolder ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript;
+            bool stubIsSubfolderAddon = isSubfolder;
+            if (!stubIsSubfolderAddon)
+            {
+                const std::string normDisp = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(FileToLoad));
+                for (const auto& spec : kManagedBundledStubs)
+                {
+                    if (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0' &&
+                        LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id)) == normDisp)
+                    {
+                        stubIsSubfolderAddon = true;
+                        break;
+                    }
+                }
+            }
+            entry.origin = stubIsSubfolderAddon ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript;
             entry.isSubfolder = isSubfolder;
             entry.hadOpenAction = false;
             entry.isPersistent = true;
