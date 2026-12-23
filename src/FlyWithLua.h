@@ -76,6 +76,7 @@ extern int check_for_updates;
 extern std::string skipped_update_version;
 extern long long remind_update_after_epoch;
 extern std::string disabled_scripts_pref;
+extern std::string bundled_stubs_seeded_pref;
 extern std::string imgui_custom_font1;
 extern std::string imgui_custom_font2;
 extern std::string imgui_custom_font3;
@@ -158,6 +159,7 @@ ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* out
 bool CloseScriptWindowsByKey(const std::string& key);
 bool ExecuteRegisteredCommandOnce(const std::string& commandName);
 void LoadPersistentDisabledScriptsFromPref(const std::string& rawPref);
+void LoadBundledStubsSeededFromPref(const std::string& rawPref);
 bool SetSkippedScriptPersistent(const std::string& key, bool persistent);
 void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,

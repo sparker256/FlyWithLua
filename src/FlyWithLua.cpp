@@ -613,6 +613,7 @@ static std::unordered_map<std::string, SkippedScriptSummary> s_SessionSkippedScr
 static std::unordered_set<std::string> s_ActiveLoadingScriptKeys;
 static std::unordered_map<std::string, std::string> s_StubAliasToOwnerKey;
 static std::unordered_map<std::string, std::string> s_PersistentDisabledDisplayNames; // lowercase key -> original relative displayName
+static std::unordered_map<std::string, std::string> s_BundledStubsSeeded;             // lowercase id -> canonical stub id
 
 static std::string NormalizePersistentScriptDisplayKey(const std::string& raw)
 {
@@ -676,6 +677,41 @@ void LoadPersistentDisabledScriptsFromPref(const std::string& rawPref)
         const std::string item = NormalizePersistentScriptDisplayKey(rawPref.substr(pos, sep - pos));
         if (!item.empty()) {
             s_PersistentDisabledDisplayNames[LowerAsciiCopy(item)] = item;
+        }
+        if (sep == rawPref.size()) break;
+        pos = sep + 1;
+    }
+}
+
+static void SaveBundledStubsSeededToPref()
+{
+    std::vector<std::string> names;
+    names.reserve(s_BundledStubsSeeded.size());
+    for (const auto& kv : s_BundledStubsSeeded) {
+        if (!kv.second.empty()) names.push_back(kv.second);
+    }
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        return LowerAsciiCopy(a) < LowerAsciiCopy(b);
+    });
+    std::string joined;
+    for (size_t i = 0; i < names.size(); ++i) {
+        if (i > 0) joined.push_back(';');
+        joined += names[i];
+    }
+    bundled_stubs_seeded_pref = joined;
+    flywithlua::scu::UpdatePrefInIniFile("BundledStubsSeeded", joined);
+}
+
+void LoadBundledStubsSeededFromPref(const std::string& rawPref)
+{
+    s_BundledStubsSeeded.clear();
+    size_t pos = 0;
+    while (pos <= rawPref.size()) {
+        size_t sep = rawPref.find(';', pos);
+        if (sep == std::string::npos) sep = rawPref.size();
+        const std::string item = NormalizePersistentScriptDisplayKey(rawPref.substr(pos, sep - pos));
+        if (!item.empty()) {
+            s_BundledStubsSeeded[LowerAsciiCopy(item)] = item;
         }
         if (sep == rawPref.size()) break;
         pos = sep + 1;
@@ -1591,6 +1627,7 @@ int check_for_updates = 1;
 std::string skipped_update_version;
 long long remind_update_after_epoch = 0;
 std::string disabled_scripts_pref;
+std::string bundled_stubs_seeded_pref;
 
 const char* GetPluginVersionNo()
 {
@@ -10236,6 +10273,160 @@ std::vector<std::string> GetQuarantinedScriptPaths()
     return DiscoverQuarantinedScripts(quarantineDir);
 }
 
+namespace {
+
+struct ManagedBundledStubSpec {
+    const char* id;               // Pref key & stub filename under Scripts/
+    const char* disabledRelPath;  // Canonical script path relative to Scripts (disabled)/
+    const char* legacySignature;  // Header substring identifying our bundled full copy
+    const char* stubTitle;        // Banner title inside generated launcher stub
+};
+
+constexpr ManagedBundledStubSpec kManagedBundledStubs[] = {
+    {
+        "ImGui_LuiGee_Demo.lua",
+        "ImGui_LuiGee_Demo.lua",
+        "FlyWithLua: LuiGee Modern UI",
+        "FlyWithLua: LuiGee Modern UI & Flight-Deck UX Demo (Launcher Stub)"
+    }
+};
+
+bool IsBundledFullCopyFile(const std::filesystem::path& filePath, const char* legacySignature)
+{
+    std::error_code ec;
+    if (!std::filesystem::exists(filePath, ec) || !std::filesystem::is_regular_file(filePath, ec))
+        return false;
+    const auto sz = std::filesystem::file_size(filePath, ec);
+    if (ec || sz <= 4096)
+        return false;
+    std::ifstream in(filePath, std::ios::binary);
+    if (!in.is_open())
+        return false;
+    std::string head(512, '\0');
+    in.read(&head[0], static_cast<std::streamsize>(head.size()));
+    head.resize(static_cast<size_t>(in.gcount()));
+    if (head.find("run_script(") != std::string::npos)
+        return false;
+    return (legacySignature != nullptr && head.find(legacySignature) != std::string::npos);
+}
+
+bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const ManagedBundledStubSpec& spec)
+{
+    std::ofstream out(stubPath, std::ios::binary | std::ios::trunc);
+    if (!out.is_open())
+        return false;
+    out << "-- ============================================================================\n"
+        << "-- " << spec.stubTitle << "\n"
+        << "-- ============================================================================\n"
+        << "-- Loads the canonical demo from Scripts (disabled)/" << spec.disabledRelPath << " so\n"
+        << "-- updates always refresh the real copy there, while leaving you in full\n"
+        << "-- control of your Scripts/ folder.\n"
+        << "--\n"
+        << "-- Prefer to keep this out of Scripts/ permanently?\n"
+        << "--   * Just delete this stub -- FlyWithLua will remember and never put it back,\n"
+        << "--     and you can still launch the demo anytime via:\n"
+        << "--     Developer Console -> Run File... -> Scripts (disabled)/" << spec.disabledRelPath << "\n"
+        << "--   * Or uncheck it in Developer Console -> Scripts (with \"Remember\" checked)\n"
+        << "--     to keep it off across restarts without touching files on disk.\n"
+        << "-- ============================================================================\n"
+        << "\n"
+        << "run_script(SCRIPTS_DISABLED_DIRECTORY .. \"" << spec.disabledRelPath << "\")\n";
+    out.flush();
+    return out.good();
+}
+
+void EnsureManagedBundledScriptStubs()
+{
+    if (pluginMainDir.empty() || scriptDir.empty())
+        return;
+
+    const std::filesystem::path disabledRoot = std::filesystem::path(pluginMainDir) / "Scripts (disabled)";
+    const std::filesystem::path scriptsRoot(scriptDir);
+    bool prefsDirty = false;
+
+    for (const auto& spec : kManagedBundledStubs)
+    {
+        const std::filesystem::path canonicalPath = disabledRoot / spec.disabledRelPath;
+        const std::filesystem::path stubPath      = scriptsRoot / spec.id;
+        const std::string normKey                 = LowerAsciiCopy(NormalizePersistentScriptDisplayKey(spec.id));
+        const bool alreadySeeded                  = (s_BundledStubsSeeded.find(normKey) != s_BundledStubsSeeded.end());
+
+        std::error_code ec;
+        const bool canonicalExists = std::filesystem::exists(canonicalPath, ec) && std::filesystem::is_regular_file(canonicalPath, ec);
+        const bool stubExists      = std::filesystem::exists(stubPath, ec) && std::filesystem::is_regular_file(stubPath, ec);
+
+        if (!canonicalExists)
+        {
+            // If user moved the full bundled demo out of Scripts (disabled)/ into Scripts/,
+            // restore it to Scripts (disabled)/ and leave a clean launcher stub in Scripts/.
+            if (stubExists && IsBundledFullCopyFile(stubPath, spec.legacySignature))
+            {
+                if (MoveFileOrDirectoryWithMerge(stubPath, canonicalPath) && WriteManagedLauncherStubFile(stubPath, spec))
+                {
+                    logMsg(logToDevCon, std::string("FlyWithLua Info: Restored bundled script to Scripts (disabled)/") +
+                                        spec.disabledRelPath + " and created launcher stub Scripts/" + spec.id);
+                    if (!alreadySeeded)
+                    {
+                        s_BundledStubsSeeded[normKey] = spec.id;
+                        prefsDirty = true;
+                    }
+                }
+            }
+            continue;
+        }
+
+        if (!alreadySeeded)
+        {
+            // First run on v2.9.1+ (fresh install or upgrade from v2.9.0): seed the launcher stub
+            // once (or replace a legacy full copy with the stub) and record in fwl_prefs.ini so
+            // deleting the stub afterward is permanently respected.
+            if (!stubExists)
+            {
+                if (WriteManagedLauncherStubFile(stubPath, spec))
+                {
+                    logMsg(logToDevCon, std::string("FlyWithLua Info: Created launcher stub Scripts/") +
+                                        spec.id + " -> Scripts (disabled)/" + spec.disabledRelPath);
+                    s_BundledStubsSeeded[normKey] = spec.id;
+                    prefsDirty = true;
+                }
+            }
+            else if (IsBundledFullCopyFile(stubPath, spec.legacySignature))
+            {
+                if (WriteManagedLauncherStubFile(stubPath, spec))
+                {
+                    logMsg(logToDevCon, std::string("FlyWithLua Info: Migrated legacy Scripts/") +
+                                        spec.id + " to launcher stub -> Scripts (disabled)/" + spec.disabledRelPath);
+                    s_BundledStubsSeeded[normKey] = spec.id;
+                    prefsDirty = true;
+                }
+            }
+            else
+            {
+                // Already a stub or custom user file -- leave untouched and mark seeded.
+                s_BundledStubsSeeded[normKey] = spec.id;
+                prefsDirty = true;
+            }
+        }
+        else if (stubExists && IsBundledFullCopyFile(stubPath, spec.legacySignature))
+        {
+            // User manually copied the full bundled demo back from Scripts (disabled)/ into Scripts/:
+            // normalize it back to a live launcher stub so it keeps receiving SCU updates cleanly.
+            if (WriteManagedLauncherStubFile(stubPath, spec))
+            {
+                logMsg(logToDevCon, std::string("FlyWithLua Info: Converted copied Scripts/") +
+                                    spec.id + " to launcher stub -> Scripts (disabled)/" + spec.disabledRelPath);
+            }
+        }
+    }
+
+    if (prefsDirty)
+    {
+        SaveBundledStubsSeededToPref();
+    }
+}
+
+} // namespace
+
 bool ReadAllScriptFiles()
 {
     char PlaneICAO[SHORTSRTING]       = "";
@@ -10306,6 +10497,8 @@ bool ReadAllScriptFiles()
         LuaIsRunning = false;
         return false;
     }
+
+    EnsureManagedBundledScriptStubs();
 
     logMsg(logToDevCon, "FlyWithLua Info: Searching for Lua script files");
     std::vector<std::string> scriptsToLoad = DiscoverScriptsToLoad(scriptDir);

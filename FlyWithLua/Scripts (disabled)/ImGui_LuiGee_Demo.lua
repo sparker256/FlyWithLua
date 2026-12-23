@@ -79,7 +79,7 @@ It brings physical avionics controls, hover-latching menu strips, intelligent st
 
 ### Explore & Build Your Own UI!
 Everything in this demo is pure Lua! Open and inspect the source code of:
-`FlyWithLua/Scripts/ImGui_LuiGee_Demo.lua`
+`FlyWithLua/Scripts (disabled)/ImGui_LuiGee_Demo.lua`
 
 For complete tutorials, API references, and architectural guides, see:
 * **User Guide:** [FlyWithLua_LuiGee_UX_Guide.pdf](file://Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf)
