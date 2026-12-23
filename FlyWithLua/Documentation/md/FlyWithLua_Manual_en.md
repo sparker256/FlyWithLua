@@ -1108,7 +1108,7 @@ The `decoration` integer selects the X-Plane window frame:
 
 #### 4.4.2 Callbacks & Lifecycle
 - **`float_wnd_set_imgui_builder( wnd, fn_or_name )`:** Registers the per-frame Lua builder function (passed either as a Lua function reference or a global function name string). Called every frame while the window is visible with `(wnd, x, y)` -- where `wnd` is the window handle (useful when sharing one builder across multiple windows) and `x, y` are the window's bottom-left screen coordinates (normally ignored for ImGui code, which uses its own window-local coordinates).
-- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a cleanup callback invoked when the window is destroyed (`function(wnd)`). Do not call `imgui.*` functions, use `wnd`, or create new windows inside `on_close` -- the underlying window is already closing.
+- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a close/cleanup callback (`function(wnd)`). Fires when the window is destroyed, **and** whenever a visibility-managed window (`float_wnd_set_visible()`) is closed via its native `[X]` button or hidden from visible state (keeping the window handle alive for later `float_wnd_set_visible(wnd, true)` calls). Do not call `imgui.*` functions or create new windows inside `on_close`.
 - **`float_wnd_destroy( wnd )`:** Programmatically destroys a floating window (including visibility-managed windows).
 - **`float_wnd_set_title( wnd, "Title" )`:** Sets the X-Plane / OS window title bar text.
 - **`float_wnd_set_visible( wnd, visible )` / `visible = float_wnd_get_visible( wnd )`:** Shows, hides, or queries window visibility without destroying the window (`visible` accepts `true`/`false` or `1`/`0`). Once a script calls `float_wnd_set_visible()` on a window, FlyWithLua marks that window as visibility-managed in both 2D and VR: subsequent hides -- including clicking the window's native `[X]` button -- simply hide the window so later `float_wnd_set_visible(wnd, true)` calls always restore it until `float_wnd_destroy(wnd)` or script reload. (Windows that never call `float_wnd_set_visible()` keep legacy click-`[X]`-to-destroy behavior.)
@@ -1356,15 +1356,15 @@ play_sound_on_ui_bus(tenft_wav)
 #### 6.11.1 `stop_sound_on_ui_bus()`
 This function stops the playing of FlyWithLua Fmod sound on ui bus.
 
-### 6.12 Fmod Ui Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua ui channel group volume. It is a float and can be negitive to make the sound lower.
+### 6.12 Fmod UI Bus Volume Dataref
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua UI channel group volume. It is a float and can be negative to make the sound lower.
 
-#### 6.12.1 `"FlyWithLua_UiChannelGroup/Volume"`
+#### 6.12.1 `"FlyWithLua_UIChannelGroup/Volume"`
 
-### 6.13 Fmod Ui Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
+### 6.13 Fmod UI Bus Mute Dataref
+This is the dataref that FlyWithLua creates to mute the FlyWithLua UI channel group sound. It is a bool with true being muted and false for the sound to be heard.
 
-#### 6.13.1 `"FlyWithLua_UiChannelGroup/Mute"`
+#### 6.13.1 `"FlyWithLua_UIChannelGroup/Mute"`
 
 ### 6.14 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
@@ -3497,7 +3497,7 @@ You can use the predefined variable `MOUSE_WHEEL_CLICKS` to define the action. T
 > [!NOTE]
 > **Plain Floating Windows (No ImGui):** This appendix covers only the custom drawing and click callbacks specific to non-ImGui floating windows (`float_wnd_create(w, h, decoration, false)`) where you draw manually with OpenGL or `graphics.lua`.
 >
-> - For shared window creation, title, visibility, geometry, resizing, positioning, gravity, pop-out, and VR functions (`float_wnd_create`, `float_wnd_set_title`, `float_wnd_set_visible`, `float_wnd_get_geometry`, `float_wnd_set_positioning_mode`, etc.), see **Section 4.4** -- they work identically on both ImGui and plain floating windows.
+> - For shared window creation, title, close callback, visibility, geometry, resizing, positioning, gravity, pop-out, and VR functions (`float_wnd_create`, `float_wnd_set_title`, `float_wnd_set_onclose`, `float_wnd_set_visible`, `float_wnd_get_geometry`, `float_wnd_set_positioning_mode`, etc.), see **Section 4.4** -- they work identically on both ImGui and plain floating windows.
 > - For active XPLM display, mouse, and multi-monitor query functions (`XPLMGetMouseLocationGlobal`, `XPLMGetScreenSize`, `XPLMGetScreenBoundsGlobal`, `XPLMGetAllMonitorBoundsOS`, `XPLMGetAllMonitorBoundsGlobal`), see **Section 5.7**.
 > - For modern interactive UI windows, see **Chapter 4** (`create_luigee_window()` or `float_wnd_create(..., true)`).
 
@@ -3522,15 +3522,5 @@ function on_click_floating_window(wnd, x, y, state)
     -- state: 1 = mouse down, 2 = drag, 3 = mouse up
 end
 float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
-```
-
-### D.3 `float_wnd_set_onclose( wnd, fn_or_name )`
-Registers the close/cleanup callback for a floating window (also documented in Section 4.4.2):
-
-```lua
-function on_close_floating_window(wnd)
-    -- Do not call float_wnd_* on wnd or create new windows inside on_close
-end
-float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
 ```
 

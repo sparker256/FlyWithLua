@@ -2174,18 +2174,35 @@ void onFlightLoop() {
     for (auto it = floatingWindows.begin(); it != floatingWindows.end(); ) {
         auto wnd = *it;
         auto fwlWnd = std::dynamic_pointer_cast<FlyWithLuaWindow>(wnd);
+        const bool nowVisible = wnd->isVisible();
         const bool destroyIfHidden = wnd->shouldDestroyWhenHidden();
-        if (destroyIfHidden && !wnd->isVisible()) {
+        if (destroyIfHidden && !nowVisible) {
             if (fwlWnd) {
                 fwlWnd->flushPrefs();
             }
-            closedWindows.push_back(wnd);
+            if (!wnd->wasCloseReportedWhileHidden()) {
+                closedWindows.push_back(wnd);
+            }
             it = floatingWindows.erase(it);
         } else {
+            if (wnd->isVisibilityManaged() && wnd->wasVisibleLastTick() && !nowVisible) {
+                // Visibility-managed window transitioned from visible -> hidden (e.g. user
+                // clicked the native red close dot [X], or script hid it): fire
+                // float_wnd_set_onclose() cleanly while keeping the window alive for
+                // subsequent float_wnd_set_visible(wnd, true) calls.
+                if (fwlWnd) {
+                    fwlWnd->flushPrefs();
+                }
+                wnd->setCloseReportedWhileHidden(true);
+                closedWindows.push_back(wnd);
+            } else if (nowVisible) {
+                wnd->setCloseReportedWhileHidden(false);
+            }
+            wnd->setWasVisibleLastTick(nowVisible);
             if (fwlWnd) {
                 fwlWnd->onFlightLoopTick();
             }
-            if (wnd->isVisible()) {
+            if (nowVisible) {
                 wnd->moveFromOrToVR();
             }
             ++it;
