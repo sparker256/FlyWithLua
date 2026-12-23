@@ -9765,7 +9765,7 @@ void ResetLuaEngine()
     lua_pushstring(FWLLua, pluginMainDir.c_str());
     lua_setglobal(FWLLua, "PLUGIN_MAIN_DIRECTORY");
     std::string defaultScriptDir = scriptDir + dirSep;
-    std::string disabledScriptsDir = pluginMainDir + "Scripts (disabled)" + dirSep;
+    std::string disabledScriptsDir = pluginMainDir + dirSep + "Scripts (disabled)" + dirSep;
     lua_pushstring(FWLLua, defaultScriptDir.c_str());
     lua_setglobal(FWLLua, "SCRIPT_DIRECTORY");
     lua_pushstring(FWLLua, defaultScriptDir.c_str());
