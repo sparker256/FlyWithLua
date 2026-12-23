@@ -10278,6 +10278,7 @@ namespace {
 struct ManagedBundledStubSpec {
     const char* id;               // Pref key & stub filename under Scripts/
     const char* disabledRelPath;  // Canonical script path relative to Scripts (disabled)/
+    const char* legacySubfolder;  // Optional legacy 1-level subfolder under Scripts/ (nullptr for flat scripts)
     const char* legacySignature;  // Header substring identifying our bundled full copy
     const char* stubTitle;        // Banner title inside generated launcher stub
 };
@@ -10286,8 +10287,16 @@ constexpr ManagedBundledStubSpec kManagedBundledStubs[] = {
     {
         "ImGui_LuiGee_Demo.lua",
         "ImGui_LuiGee_Demo.lua",
+        nullptr,
         "FlyWithLua: LuiGee Modern UI",
         "FlyWithLua: LuiGee Modern UI & Flight-Deck UX Demo (Launcher Stub)"
+    },
+    {
+        "CockpitNotes.lua",
+        "CockpitNotes/CockpitNotes.lua",
+        "CockpitNotes",
+        "FlyWithLua Cockpit Markdown Editor",
+        "FlyWithLua: CockpitNotes Add-on (Launcher Stub)"
     }
 };
 
@@ -10310,6 +10319,98 @@ bool IsBundledFullCopyFile(const std::filesystem::path& filePath, const char* le
     return (legacySignature != nullptr && head.find(legacySignature) != std::string::npos);
 }
 
+bool IsUserDataMigrationFile(const std::filesystem::path& relPath)
+{
+    const std::string relLower = LowerAsciiCopy(relPath.generic_string());
+    if (relLower.rfind("notes/", 0) == 0)
+        return true;
+    const std::string ext = LowerAsciiCopy(relPath.extension().string());
+    return (ext == ".ini");
+}
+
+bool MergeSubfolderAddonPreservingUserData(const std::filesystem::path& srcRoot,
+                                           const std::filesystem::path& srcDir,
+                                           const std::filesystem::path& dstDir)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(dstDir, ec);
+    if (ec)
+        return false;
+
+    bool allOk = true;
+    for (const auto& entry : std::filesystem::directory_iterator(srcDir, ec))
+    {
+        if (ec) { allOk = false; break; }
+        const std::filesystem::path srcChild = entry.path();
+        const std::filesystem::path dstChild = dstDir / srcChild.filename();
+
+        if (entry.is_directory(ec))
+        {
+            if (!std::filesystem::exists(dstChild, ec))
+            {
+                if (!MoveFileOrDirectoryWithMerge(srcChild, dstChild))
+                    allOk = false;
+            }
+            else if (!MergeSubfolderAddonPreservingUserData(srcRoot, srcChild, dstChild))
+            {
+                allOk = false;
+            }
+            continue;
+        }
+
+        if (!std::filesystem::exists(dstChild, ec))
+        {
+            if (!MoveFileOrDirectoryWithMerge(srcChild, dstChild))
+                allOk = false;
+            continue;
+        }
+
+        const std::filesystem::path rel = std::filesystem::relative(srcChild, srcRoot, ec);
+        bool preferSrc = (!ec && IsUserDataMigrationFile(rel));
+        if (!preferSrc)
+        {
+            std::error_code ecTime;
+            const auto srcTime = std::filesystem::last_write_time(srcChild, ecTime);
+            const auto dstTime = std::filesystem::last_write_time(dstChild, ecTime);
+            if (!ecTime && srcTime > dstTime)
+            {
+                preferSrc = true;
+            }
+        }
+
+        if (preferSrc)
+        {
+            if (!MoveFileOrDirectoryWithMerge(srcChild, dstChild))
+                allOk = false;
+        }
+        else
+        {
+            std::filesystem::remove(srcChild, ec);
+            if (ec) allOk = false;
+        }
+    }
+
+    if (allOk)
+    {
+        std::filesystem::remove_all(srcDir, ec);
+        if (ec) allOk = false;
+    }
+    return allOk;
+}
+
+bool MigrateSubfolderAddonIntoDisabled(const std::filesystem::path& srcFolder,
+                                       const std::filesystem::path& dstFolder)
+{
+    std::error_code ec;
+    if (!std::filesystem::exists(srcFolder, ec) || !std::filesystem::is_directory(srcFolder, ec))
+        return false;
+    if (!std::filesystem::exists(dstFolder, ec))
+    {
+        return MoveFileOrDirectoryWithMerge(srcFolder, dstFolder);
+    }
+    return MergeSubfolderAddonPreservingUserData(srcFolder, srcFolder, dstFolder);
+}
+
 bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const ManagedBundledStubSpec& spec)
 {
     std::ofstream out(stubPath, std::ios::binary | std::ios::trunc);
@@ -10318,13 +10419,13 @@ bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const M
     out << "-- ============================================================================\n"
         << "-- " << spec.stubTitle << "\n"
         << "-- ============================================================================\n"
-        << "-- Loads the canonical demo from Scripts (disabled)/" << spec.disabledRelPath << " so\n"
+        << "-- Loads the canonical script from Scripts (disabled)/" << spec.disabledRelPath << " so\n"
         << "-- updates always refresh the real copy there, while leaving you in full\n"
         << "-- control of your Scripts/ folder.\n"
         << "--\n"
         << "-- Prefer to keep this out of Scripts/ permanently?\n"
         << "--   * Just delete this stub -- FlyWithLua will remember and never put it back,\n"
-        << "--     and you can still launch the demo anytime via:\n"
+        << "--     and you can still launch it anytime via:\n"
         << "--     Developer Console -> Run File... -> Scripts (disabled)/" << spec.disabledRelPath << "\n"
         << "--   * Or uncheck it in Developer Console -> Scripts (with \"Remember\" checked)\n"
         << "--     to keep it off across restarts without touching files on disk.\n"
@@ -10352,14 +10453,50 @@ void EnsureManagedBundledScriptStubs()
         const bool alreadySeeded                  = (s_BundledStubsSeeded.find(normKey) != s_BundledStubsSeeded.end());
 
         std::error_code ec;
-        const bool canonicalExists = std::filesystem::exists(canonicalPath, ec) && std::filesystem::is_regular_file(canonicalPath, ec);
-        const bool stubExists      = std::filesystem::exists(stubPath, ec) && std::filesystem::is_regular_file(stubPath, ec);
+        bool canonicalExists = std::filesystem::exists(canonicalPath, ec) && std::filesystem::is_regular_file(canonicalPath, ec);
+        bool stubExists      = std::filesystem::exists(stubPath, ec) && std::filesystem::is_regular_file(stubPath, ec);
+
+        // Subfolder add-on migration (e.g. Scripts/CockpitNotes/ -> Scripts (disabled)/CockpitNotes/ + Scripts/CockpitNotes.lua stub):
+        // Safely merges/preserves user notes/ & .ini prefs, removes the duplicate folder under Scripts/ so
+        // SkunkCrafts Updater never sees two copies, and ensures the live launcher stub is in place.
+        if (spec.legacySubfolder != nullptr && spec.legacySubfolder[0] != '\0')
+        {
+            const std::filesystem::path legacyFolder = scriptsRoot / spec.legacySubfolder;
+            const std::filesystem::path legacyEntry  = scriptsRoot / spec.disabledRelPath;
+            const std::filesystem::path dstFolder    = disabledRoot / spec.legacySubfolder;
+            if (std::filesystem::exists(legacyFolder, ec) && std::filesystem::is_directory(legacyFolder, ec) &&
+                IsBundledFullCopyFile(legacyEntry, spec.legacySignature))
+            {
+                if (MigrateSubfolderAddonIntoDisabled(legacyFolder, dstFolder))
+                {
+                    canonicalExists = std::filesystem::exists(canonicalPath, ec) && std::filesystem::is_regular_file(canonicalPath, ec);
+                    if (canonicalExists && WriteManagedLauncherStubFile(stubPath, spec))
+                    {
+                        stubExists = true;
+                        logMsg(logToDevCon, std::string("FlyWithLua Info: Migrated Scripts/") + spec.legacySubfolder +
+                                            "/ -> Scripts (disabled)/" + spec.legacySubfolder +
+                                            "/ (preserving user data) and created launcher stub Scripts/" + spec.id);
+                        if (!alreadySeeded)
+                        {
+                            s_BundledStubsSeeded[normKey] = spec.id;
+                            prefsDirty = true;
+                        }
+                    }
+                }
+                else
+                {
+                    logMsg(logToDevCon, std::string("FlyWithLua Warning: Could not migrate Scripts/") + spec.legacySubfolder +
+                                        "/ into Scripts (disabled)/" + spec.legacySubfolder + "/ -- leaving existing folder untouched.");
+                }
+                continue;
+            }
+        }
 
         if (!canonicalExists)
         {
-            // If user moved the full bundled demo out of Scripts (disabled)/ into Scripts/,
+            // If user moved a flat bundled demo out of Scripts (disabled)/ into Scripts/,
             // restore it to Scripts (disabled)/ and leave a clean launcher stub in Scripts/.
-            if (stubExists && IsBundledFullCopyFile(stubPath, spec.legacySignature))
+            if (spec.legacySubfolder == nullptr && stubExists && IsBundledFullCopyFile(stubPath, spec.legacySignature))
             {
                 if (MoveFileOrDirectoryWithMerge(stubPath, canonicalPath) && WriteManagedLauncherStubFile(stubPath, spec))
                 {
@@ -10409,7 +10546,7 @@ void EnsureManagedBundledScriptStubs()
         }
         else if (stubExists && IsBundledFullCopyFile(stubPath, spec.legacySignature))
         {
-            // User manually copied the full bundled demo back from Scripts (disabled)/ into Scripts/:
+            // User manually copied the full bundled script back from Scripts (disabled)/ into Scripts/:
             // normalize it back to a live launcher stub so it keeps receiving SCU updates cleanly.
             if (WriteManagedLauncherStubFile(stubPath, spec))
             {
