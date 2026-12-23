@@ -10502,6 +10502,44 @@ bool ReadAllScriptFiles()
 
     logMsg(logToDevCon, "FlyWithLua Info: Searching for Lua script files");
     std::vector<std::string> scriptsToLoad = DiscoverScriptsToLoad(scriptDir);
+
+    // Prune any skipped/disabled entries whose script file was deleted from disk so
+    // no ghost rows remain in Loaded Scripts -> Skipped/Disabled and re-adding the
+    // script later runs normally instead of staying silently disabled.
+    {
+        std::error_code ecPrune;
+        for (auto it = s_SessionSkippedScripts.begin(); it != s_SessionSkippedScripts.end(); )
+        {
+            if (it->second.fullPath.empty() || !std::filesystem::exists(it->second.fullPath, ecPrune))
+            {
+                it = s_SessionSkippedScripts.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        bool persistentPruned = false;
+        const std::filesystem::path pScriptsRoot(scriptDir);
+        for (auto it = s_PersistentDisabledDisplayNames.begin(); it != s_PersistentDisabledDisplayNames.end(); )
+        {
+            const std::filesystem::path candidate = pScriptsRoot / it->second;
+            if (it->second.empty() || !std::filesystem::exists(candidate, ecPrune))
+            {
+                it = s_PersistentDisabledDisplayNames.erase(it);
+                persistentPruned = true;
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        if (persistentPruned)
+        {
+            SavePersistentDisabledScriptsToPref();
+        }
+    }
+
     NumberOfFiles = static_cast<int>(scriptsToLoad.size());
 
     // are enough files in the folder to read them out?
