@@ -2267,7 +2267,7 @@ protected:
                                 st << "| Command | Description |\n| :--- | :--- |";
                                 for (size_t ci = 0; ci < showN; ++ci) {
                                     const auto& c = s.commandInfos[ci];
-                                    st << "\n| `" << escapeMd(c.name, true) << "` | ";
+                                    st << "\n| <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(c.name, true) << "</badge> | ";
                                     if (!c.description.empty()) {
                                         st << "<color=" << cmdDescColor << "><b>" << escapeMd(c.description, true) << "</b></color>";
                                     }
@@ -2280,7 +2280,7 @@ protected:
                                 addGap();
                                 st << "**Commands:**";
                                 for (size_t ci = 0; ci < showN; ++ci) {
-                                    st << "\n* `" << s.commandInfos[ci].name << "`";
+                                    st << "\n* <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge>";
                                 }
                                 if (s.commandInfos.size() > showN) {
                                     st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
@@ -2291,7 +2291,7 @@ protected:
                             st << "**Commands:**";
                             const size_t showN = std::min<size_t>(s.commands.size(), 12);
                             for (size_t ci = 0; ci < showN; ++ci) {
-                                st << "\n* `" << s.commands[ci] << "`";
+                                st << "\n* <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge>";
                             }
                             if (s.commands.size() > showN) {
                                 st << "\n* *...and " << (s.commands.size() - showN) << " more*";
@@ -2766,23 +2766,24 @@ protected:
                                 {
                                     ImGui::TableSetColumnIndex(colIdx);
                                     const bool hasWindow    = (s.totalWindowCount > 0);
-                                    const bool canFocus     = (s.visibleWindowCount > 0);
+                                    const size_t cmdCount   = !s.commandInfos.empty() ? s.commandInfos.size() : s.commands.size();
+                                    const bool canCmdMenu   = (cmdCount > 1);
                                     const bool canClose     = (s.visibleWindowCount > 0);
+                                    const bool canFocus     = (s.visibleWindowCount > 0 && !canCmdMenu);
                                     const bool canSwitchOff = (!hasWindow && s.openActionMacroIndex >= 0 &&
                                                                s.openActionIsSwitch && s.openActionChecked);
-                                    const bool canOpen      = (!canFocus && !canSwitchOff && (hasWindow || s.openActionMacroIndex >= 0));
-                                    const size_t cmdCount   = !s.commandInfos.empty() ? s.commandInfos.size() : s.commands.size();
-                                    const bool canRunCmd    = (!canFocus && !canOpen && !canSwitchOff && cmdCount == 1);
-                                    const bool canCmdMenu   = (!canFocus && cmdCount > 1);
+                                    const bool canOpen      = (!canClose && !canSwitchOff && (hasWindow || s.openActionMacroIndex >= 0));
+                                    const bool canRunCmd    = (!canClose && !canOpen && !canSwitchOff && cmdCount == 1);
 
                                     if (canFocus || canOpen || canSwitchOff || canClose || canRunCmd || canCmdMenu) {
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
                                         const float fontSz = ImGui::GetFontSize();
                                         const float cmdsBtnW = ImGui::CalcTextSize("Cmds").x + 12.0f + fontSz * 0.90f;
-                                        const float singleActW = std::max(ImGui::CalcTextSize("Open").x, ImGui::CalcTextSize("Run").x) + 12.0f;
+                                        const float singleActW = std::max(ImGui::CalcTextSize("Open").x,
+                                                                          std::max(ImGui::CalcTextSize("Run").x, ImGui::CalcTextSize("Close").x)) + 12.0f;
                                         const float primaryW = canFocus ? (ImGui::CalcTextSize("Focus").x + 12.0f)
                                                              : ((canOpen || canSwitchOff || canRunCmd) ? singleActW : 0.0f);
-                                        const float closeW   = canClose ? (ImGui::CalcTextSize("Close").x + 12.0f) : 0.0f;
+                                        const float closeW   = canClose ? singleActW : 0.0f;
                                         const float cmdsW    = canCmdMenu ? cmdsBtnW : 0.0f;
                                         int btnSlots = 0;
                                         if (cmdsW > 0.0f) ++btnSlots;
@@ -2809,25 +2810,89 @@ protected:
                                                 subOpen ? ImGuiDir_Up : ImGuiDir_Down, fontSz, 0.80f);
                                             ImGui::TimedTooltip::TextMD("Pick one of this script's **%zu** registered commands to run.", cmdCount);
                                             if (ImGui::BeginAnchoredPopup("##ScCmdSubPopup")) {
+                                                auto escTipMd = [](const std::string& raw) -> std::string {
+                                                    std::string out;
+                                                    out.reserve(raw.size());
+                                                    for (char ch : raw) {
+                                                        if (ch == '<') out += "&lt;";
+                                                        else if (ch == '>') out += "&gt;";
+                                                        else out.push_back(ch);
+                                                    }
+                                                    return out;
+                                                };
+                                                const ImVec4 cmdBadgeBg(0.153f, 0.224f, 0.322f, 1.0f); // #273952 steel-indigo
+                                                const ImVec4 cmdBadgeFg(0.902f, 0.945f, 1.000f, 1.0f); // #E6F1FF ice-white
+                                                const ImVec4 cmdDescFg(0.992f, 0.643f, 0.686f, 1.0f);  // #FDA4AF warm rose
+
                                                 ImGui::TextDisabled("Run Command:");
                                                 ImGui::Separator();
                                                 const size_t n = !s.commandInfos.empty() ? s.commandInfos.size() : s.commands.size();
-                                                for (size_t ci = 0; ci < n; ++ci) {
-                                                    const std::string& cn = !s.commandInfos.empty() ? s.commandInfos[ci].name : s.commands[ci];
-                                                    const std::string& cd = !s.commandInfos.empty() ? s.commandInfos[ci].description : std::string();
-                                                    ImGui::PushID(static_cast<int>(ci));
-                                                    const std::string lbl = !cd.empty() ? (cd + "  [" + cn + "]") : cn;
-                                                    if (ImGui::MenuItemLink(lbl.c_str())) {
-                                                        gPendingScriptAction = PendingScriptAction::RunCommand;
-                                                        gPendingScriptKey = cn;
-                                                        ImGui::CloseCurrentPopup();
-                                                        ImGui::PopID();
-                                                        ImGui::EndPopup();
-                                                        goto doneCmdPopup;
+                                                bool anyDesc = false;
+                                                if (!s.commandInfos.empty()) {
+                                                    for (size_t ci = 0; ci < n; ++ci) {
+                                                        if (!s.commandInfos[ci].description.empty()) {
+                                                            anyDesc = true;
+                                                            break;
+                                                        }
                                                     }
-                                                    ImGui::TimedTooltip::TextMD("Run command `%s`", cn.c_str());
-                                                    ImGui::PopID();
                                                 }
+                                                const int colCount = anyDesc ? 2 : 1;
+                                                ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(6.0f, 3.0f));
+                                                if (ImGui::BeginTable("##ScCmdSubTbl", colCount, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_NoPadOuterX)) {
+                                                    ImGui::TableSetupColumn("Col0", ImGuiTableColumnFlags_WidthFixed);
+                                                    if (anyDesc) {
+                                                        ImGui::TableSetupColumn("Col1", ImGuiTableColumnFlags_WidthFixed);
+                                                    }
+                                                    const float rowH = ImGui::GetTextLineHeight() + 4.0f;
+                                                    for (size_t ci = 0; ci < n; ++ci) {
+                                                        const std::string& cn = !s.commandInfos.empty() ? s.commandInfos[ci].name : s.commands[ci];
+                                                        const std::string& cd = !s.commandInfos.empty() ? s.commandInfos[ci].description : std::string();
+                                                        ImGui::TableNextRow();
+                                                        ImGui::PushID(static_cast<int>(ci));
+                                                        ImGui::TableSetColumnIndex(0);
+                                                        const bool picked = ImGui::Selectable(
+                                                            "##ScCmdRow", false,
+                                                            ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap,
+                                                            ImVec2(0.0f, rowH));
+                                                        if (ImGui::IsItemHovered()) {
+                                                            ImGui::Detail::SetActiveMouseCursor(ImGuiMouseCursor_Hand);
+                                                        }
+                                                        std::ostringstream rtip;
+                                                        rtip << "**Run Command**\n\n";
+                                                        if (!cd.empty()) {
+                                                            rtip << "<color=#881337><b>" << escTipMd(cd) << "</b></color>\n\n";
+                                                        }
+                                                        rtip << "<badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cn) << "</badge>";
+                                                        ImGui::TimedTooltip::TextMD("%s", rtip.str().c_str());
+
+                                                        ImGui::SameLine(0.0f, 0.0f);
+                                                        if (anyDesc) {
+                                                            if (!cd.empty()) {
+                                                                if (boldFont) pushMenuFont(boldFont);
+                                                                ImGui::TextColored(cmdDescFg, "%s", cd.c_str());
+                                                                if (boldFont) ImGui::PopFont();
+                                                            }
+                                                            ImGui::TableSetColumnIndex(1);
+                                                        }
+                                                        if (monoFont) ImGui::PushFont(monoFont, 14.0f);
+                                                        ImGui::Badge(cn.c_str(), cmdBadgeBg, &cmdBadgeFg);
+                                                        if (monoFont) ImGui::PopFont();
+
+                                                        if (picked) {
+                                                            gPendingScriptAction = PendingScriptAction::RunCommand;
+                                                            gPendingScriptKey = cn;
+                                                            ImGui::CloseCurrentPopup();
+                                                            ImGui::PopID();
+                                                            ImGui::EndTable();
+                                                            ImGui::PopStyleVar();
+                                                            ImGui::EndPopup();
+                                                            goto doneCmdPopup;
+                                                        }
+                                                        ImGui::PopID();
+                                                    }
+                                                    ImGui::EndTable();
+                                                }
+                                                ImGui::PopStyleVar();
                                                 ImGui::EndPopup();
                                             }
                                         doneCmdPopup:;
@@ -2876,24 +2941,28 @@ protected:
                                                 gPendingScriptAction = PendingScriptAction::RunCommand;
                                                 gPendingScriptKey = cmdName;
                                             }
-                                            std::ostringstream ctip;
-                                            ctip << "Run registered command `" << cmdName << "`";
-                                            if (!cmdDesc.empty()) {
-                                                std::string safeDesc;
-                                                safeDesc.reserve(cmdDesc.size());
-                                                for (char ch : cmdDesc) {
-                                                    if (ch == '<') safeDesc += "&lt;";
-                                                    else if (ch == '>') safeDesc += "&gt;";
-                                                    else safeDesc.push_back(ch);
+                                            auto escTipMd = [](const std::string& raw) -> std::string {
+                                                std::string out;
+                                                out.reserve(raw.size());
+                                                for (char ch : raw) {
+                                                    if (ch == '<') out += "&lt;";
+                                                    else if (ch == '>') out += "&gt;";
+                                                    else out.push_back(ch);
                                                 }
-                                                ctip << "\n\n<color=#881337><b>\"" << safeDesc << "\"</b></color>";
+                                                return out;
+                                            };
+                                            std::ostringstream ctip;
+                                            ctip << "**Run Command**\n\n";
+                                            if (!cmdDesc.empty()) {
+                                                ctip << "<color=#881337><b>" << escTipMd(cmdDesc) << "</b></color>\n\n";
                                             }
+                                            ctip << "<badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cmdName) << "</badge>";
                                             ImGui::TimedTooltip::TextMD("%s", ctip.str().c_str());
                                             needSameLine = true;
                                         }
                                         if (canClose) {
                                             if (needSameLine) ImGui::SameLine(0.0f, 4.0f);
-                                            if (ImGui::ButtonLink("Close##ScClose")) {
+                                            if (ImGui::ButtonLink("Close##ScClose", ImVec2(singleActW, 0.0f))) {
                                                 gPendingScriptAction = PendingScriptAction::CloseWindows;
                                                 gPendingScriptKey = s.key;
                                             }
@@ -5670,7 +5739,7 @@ void OnFlightLoopTick() {
                         else safeCmd.push_back(ch);
                     }
                     AppendEntryInternal(
-                        "<badge=info bold>CMD</badge> Ran command <color=#38bdf8>" + safeCmd + "</color>.",
+                        "<badge=info bold>CMD</badge> Ran command <badge bg=#273952 fg=#E6F1FF mono>" + safeCmd + "</badge>.",
                         LogSeverity::ReplOutput, false, true);
                 } else {
                     AppendEntryInternal("Command not found: " + skey, LogSeverity::Warning, false);
