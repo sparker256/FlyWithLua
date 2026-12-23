@@ -116,7 +116,8 @@ public:
         flywithlua::DisableImGuiIniPersistence();
         SetWindowResizingLimits(kMinBrowserW, kMinBrowserH, kMaxBrowserW, 1400);
         SetUnscaledChrome(46, 141);
-        SetCaptureKeyboardOnMouseFocus(!IsInVR());
+        // Only capture keyboard while actively typing in the Search box -- never steal sim hotkeys on hover.
+        SetCaptureKeyboardOnMouseFocus(false);
         std::snprintf(mSearchBuf, sizeof(mSearchBuf), "%s", gPersistedSearchBuf);
         mSortCol = 0; // Always start in classic Load Order; sorting this table never mutates X-Plane's legacy menu
         mSortAscending = true;
@@ -158,7 +159,7 @@ protected:
 
     void buildInterface() override {
         const bool inVR = IsInVR();
-        SetCaptureKeyboardOnMouseFocus(!inVR);
+        SetCaptureKeyboardOnMouseFocus(false);
         mVrWheelLatch.BeginFrame(inVR);
 
         // Single-click UX fix: when the search box has keyboard focus, left-clicking any button

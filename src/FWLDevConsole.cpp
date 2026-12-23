@@ -1532,7 +1532,9 @@ public:
         flywithlua::DisableImGuiIniPersistence();
         SetWindowResizingLimits(kMinConsoleWidth, 320, 2400, 1600);
         SetUnscaledChrome(46, 187);
-        SetCaptureKeyboardOnMouseFocus(!IsInVR());
+        // Only capture keyboard inside focused InputText boxes (lua>, Filter) or modal FileDialog --
+        // never steal simulator hotkeys (like Quit X-Plane) merely on hover or popover open.
+        SetCaptureKeyboardOnMouseFocus(false);
         auto loadBoolPref = [](const char* key, bool& dst) {
             std::string val = flywithlua::ChromeDetail::ReadPrefFromIni(key);
             if (!val.empty()) {
@@ -1587,7 +1589,8 @@ protected:
 
     void buildInterface() override {
         const bool inVRTop = IsInVR();
-        SetCaptureKeyboardOnMouseFocus(!inVRTop);
+        SetCaptureKeyboardOnMouseFocus(false);
+        SetExplicitKeyboardFocus(!inVRTop && mRunFileDialogOpen);
         mVrWheelLatch.BeginFrame(inVRTop);
 
         ImFont* bodyFont = flywithlua::GetFontByName("Roboto-Regular-16");
@@ -2549,7 +2552,9 @@ protected:
                                                  const char* rightBtnLabel = nullptr, bool* rightBtnClicked = nullptr,
                                                  const char* rightBtnTip = nullptr,
                                                  const char* originBadgeLbl = nullptr,
-                                                 const ImVec4& originBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f)) {
+                                                 const ImVec4& originBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                                 const char* subBadgeLbl = nullptr,
+                                                 const ImVec4& subBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f)) {
                         if (drewFirstSection) {
                             ImGui::Dummy(ImVec2(0.0f, 5.0f));
                         }
@@ -2601,7 +2606,18 @@ protected:
                             const float badgeW = ImGui::Detail::CalcCapsuleWidth(originBadgeLbl, false);
                             ImGui::SetCursorScreenPos(ImVec2(cursorX, textY - 0.5f));
                             ImGui::Badge(originBadgeLbl, originBadgeBg, &badgeFg);
-                            cursorX += badgeW + 6.0f;
+                            cursorX += badgeW;
+                            if (subBadgeLbl && *subBadgeLbl) {
+                                cursorX += 3.0f;
+                                ImGui::SetCursorScreenPos(ImVec2(cursorX, textY));
+                                ImGui::TextDisabled("/");
+                                cursorX += ImGui::CalcTextSize("/").x + 3.0f;
+                                const float subW = ImGui::Detail::CalcCapsuleWidth(subBadgeLbl, false);
+                                ImGui::SetCursorScreenPos(ImVec2(cursorX, textY - 0.5f));
+                                ImGui::Badge(subBadgeLbl, subBadgeBg, &badgeFg);
+                                cursorX += subW;
+                            }
+                            cursorX += 6.0f;
                         }
                         ImGui::SetCursorScreenPos(ImVec2(cursorX, textY));
                         ImGui::TextColored(accentText, "%s", title);
@@ -2867,21 +2883,32 @@ protected:
                         const ImU32 secBg    = IM_COL32(46, 62, 84, 170);
                         const ImU32 secBgHov = IM_COL32(58, 78, 106, 210);
 
-                        if (!addonsSec.empty()) {
+                        if (!scriptsSec.empty() || !addonsSec.empty()) {
                             float secTopY = 0.0f;
-                            drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen, secAccent, secBg, secBgHov, &secTopY,
-                                              nullptr, nullptr, nullptr, "A", ImVec4(0.427f, 0.157f, 0.851f, 1.0f));
-                            if (mSecAddonsOpen) {
-                                drawScriptRows(addonsSec, true);
-                                maybeScrollExpandedSection("SecAddons", secTopY);
-                            }
-                        }
-                        if (!scriptsSec.empty()) {
-                            float secTopY = 0.0f;
-                            drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size(), mSecScriptsOpen, secAccent, secBg, secBgHov, &secTopY,
-                                              nullptr, nullptr, nullptr, "S", ImVec4(0.145f, 0.388f, 0.922f, 1.0f));
+                            const ImVec4 scriptsBadgeBg(0.145f, 0.388f, 0.922f, 1.0f);
+                            const ImVec4 addonsBadgeBg(0.427f, 0.157f, 0.851f, 1.0f);
+                            drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size() + addonsSec.size(), mSecScriptsOpen,
+                                              secAccent, secBg, secBgHov, &secTopY,
+                                              nullptr, nullptr, nullptr, "S", scriptsBadgeBg);
                             if (mSecScriptsOpen) {
-                                drawScriptRows(scriptsSec, true);
+                                if (!scriptsSec.empty()) {
+                                    drawScriptRows(scriptsSec, true);
+                                }
+                                if (!addonsSec.empty()) {
+                                    float addTopY = 0.0f;
+                                    ImGui::Indent(12.0f);
+                                    drawSectionHeader("SecAddons", "Subfolder Addons", addonsSec.size(), mSecAddonsOpen,
+                                                      ImVec4(0.80f, 0.78f, 1.00f, 1.0f),
+                                                      IM_COL32(52, 52, 86, 155), IM_COL32(68, 66, 108, 195),
+                                                      &addTopY,
+                                                      nullptr, nullptr, nullptr,
+                                                      "S", scriptsBadgeBg, "A", addonsBadgeBg);
+                                    if (mSecAddonsOpen) {
+                                        drawScriptRows(addonsSec, true);
+                                        maybeScrollExpandedSection("SecAddons", addTopY);
+                                    }
+                                    ImGui::Unindent(12.0f);
+                                }
                                 maybeScrollExpandedSection("SecScripts", secTopY);
                             }
                         }
