@@ -913,42 +913,9 @@ void RefreshQuarantinedFiles(bool force) {
         return;
     }
     gLastQuarantineScanTime = now;
-    gQuarantinedFiles.clear();
-
-    if (flywithlua::quarantineDir.empty()) {
-        return;
-    }
-    std::error_code ec;
-    std::filesystem::path qPath(flywithlua::quarantineDir);
-    if (!std::filesystem::exists(qPath, ec) || !std::filesystem::is_directory(qPath, ec)) {
-        return;
-    }
-
-    for (auto it = std::filesystem::recursive_directory_iterator(
-             qPath, std::filesystem::directory_options::skip_permission_denied, ec);
-         !ec && it != std::filesystem::recursive_directory_iterator();
-         it.increment(ec)) {
-        if (!it->is_regular_file(ec)) {
-            continue;
-        }
-        std::string fname = it->path().filename().string();
-        if (fname.empty() || fname[0] == '.') {
-            continue;
-        }
-        std::string ext = it->path().extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        if (ext == ".lua") {
-            std::filesystem::path rel = std::filesystem::relative(it->path(), qPath, ec);
-            if (!ec) {
-                gQuarantinedFiles.push_back(rel.generic_string());
-            } else {
-                gQuarantinedFiles.push_back(it->path().filename().string());
-            }
-        }
-    }
-    std::sort(gQuarantinedFiles.begin(), gQuarantinedFiles.end());
+    // Share the engine's exact 1-level subfolder + valid-script-extension discovery rules
+    // (.lua / .fwl / .lua64) so Console counts & lists match ReadAllQuarantinedScriptFiles 1-for-1.
+    gQuarantinedFiles = flywithlua::GetQuarantinedScriptPaths();
 }
 
 void SyncDeveloperModeMenu() {
@@ -5548,6 +5515,7 @@ void OnFlightLoopTick() {
             case PendingAction::ReturnQuarantined:
                 flywithlua::ReadAllQuarantinedScriptFiles();
                 RefreshQuarantinedFiles(true);
+                flywithlua::EnqueueFollowupCommand(flywithlua::MyReloadScriptsCommand);
                 break;
             case PendingAction::WriteDebugFile:
                 flywithlua::DebugLua();

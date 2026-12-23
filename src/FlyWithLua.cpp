@@ -10086,6 +10086,35 @@ static bool MoveFileOrDirectoryWithMerge(const std::filesystem::path& src, const
     return true;
 }
 
+bool IsPathInsideScriptsDir(const std::string& pathOrRel)
+{
+    if (pathOrRel.empty() || scriptDir.empty())
+    {
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::path pScripts = std::filesystem::weakly_canonical(std::filesystem::path(scriptDir), ec);
+    if (pScripts.empty()) pScripts = std::filesystem::path(scriptDir);
+
+    std::filesystem::path pInput(pathOrRel);
+    std::filesystem::path pFull = pInput.is_absolute() ? pInput : (pScripts / pInput);
+    std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
+    if (pCanon.empty()) pCanon = pFull.lexically_normal();
+
+    if (!std::filesystem::exists(pCanon, ec))
+    {
+        return false;
+    }
+
+    std::filesystem::path rel = std::filesystem::relative(pCanon, pScripts, ec);
+    if (ec || rel.empty())
+    {
+        return false;
+    }
+    const std::string relStr = rel.generic_string();
+    return !relStr.empty() && relStr != "." && relStr.rfind("..", 0) != 0;
+}
+
 bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest)
 {
     if (pathOrRel.empty() || scriptDir.empty() || quarantineDir.empty())
@@ -10101,15 +10130,14 @@ bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string
     std::filesystem::path pCanon = std::filesystem::weakly_canonical(pFull, ec);
     if (pCanon.empty()) pCanon = pFull.lexically_normal();
 
-    // Compute path relative to Scripts/
+    // Compute path relative to Scripts/ -- refuse anything outside Scripts/
     std::filesystem::path rel = std::filesystem::relative(pCanon, pScripts, ec);
     if (ec || rel.empty())
     {
-        // Fallback: use filename only if path was outside Scripts/
-        rel = pCanon.filename();
+        return false;
     }
     const std::string relStr = rel.generic_string();
-    if (relStr.empty() || relStr.rfind("..", 0) == 0)
+    if (relStr.empty() || relStr == "." || relStr.rfind("..", 0) == 0)
     {
         return false;
     }
@@ -10201,6 +10229,11 @@ static std::vector<std::string> DiscoverQuarantinedScripts(const std::string& qD
     }
     std::sort(qtFiles.begin(), qtFiles.end());
     return qtFiles;
+}
+
+std::vector<std::string> GetQuarantinedScriptPaths()
+{
+    return DiscoverQuarantinedScripts(quarantineDir);
 }
 
 bool ReadAllScriptFiles()

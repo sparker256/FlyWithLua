@@ -2087,18 +2087,40 @@ bool FindAndQuarantine (lua_State *L)
   }
 
   lua_Debug debug{};
-  // 1 here means the function which called the current function.
+  // Walk up the Lua call stack starting at caller frame 1 until we hit the first
+  // script file inside Scripts/ (so errors triggered via Internals/ or Modules/
+  // helpers still blame and quarantine the offending user script or add-on folder).
   std::string rawSourcePath;
-  if (lua_getstack(L, 1, &debug) && lua_getinfo(L, "S", &debug))
+  std::string fallbackSourcePath;
+  for (int level = 1; lua_getstack(L, level, &debug); ++level)
   {
-    if (debug.source && debug.source[0] == '@')
+    if (!lua_getinfo(L, "S", &debug))
     {
-      rawSourcePath = debug.source + 1;
+      continue;
+    }
+    std::string candPath;
+    const bool isFileSource = (debug.source && debug.source[0] == '@');
+    if (isFileSource)
+    {
+      candPath = debug.source + 1;
     }
     else if (debug.short_src[0] != '\0')
     {
-      rawSourcePath = debug.short_src;
+      candPath = debug.short_src;
     }
+    if (fallbackSourcePath.empty() && !candPath.empty())
+    {
+      fallbackSourcePath = candPath;
+    }
+    if (isFileSource && !candPath.empty() && flywithlua::IsPathInsideScriptsDir(candPath))
+    {
+      rawSourcePath = candPath;
+      break;
+    }
+  }
+  if (rawSourcePath.empty())
+  {
+    rawSourcePath = fallbackSourcePath;
   }
   std::string ScriptName = rawSourcePath;
   const size_t last_slash_idx = ScriptName.find_last_of("/\\");
