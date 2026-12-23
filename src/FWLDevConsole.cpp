@@ -1837,12 +1837,14 @@ protected:
             if (qtCount > 0) {
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.42f, 0.08f, 1.0f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.78f, 0.52f, 0.12f, 1.0f));
-                qtPushedCols = 2;
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.84f, 0.57f, 0.16f, 1.0f));
+                qtPushedCols = 3;
             } else if (noQuarantine) {
                 // Soft caution amber: safety guard bypassed in Developer Mode (visible without shouting)
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.52f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.56f, 0.44f, 0.13f, 0.70f));
-                qtPushedCols = 2;
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.62f, 0.49f, 0.16f, 0.82f));
+                qtPushedCols = 3;
             }
 
             const bool qtOpen = ImGui::BeginStripMenu(qtBtnLabel, qtTipStr.c_str());
@@ -1874,34 +1876,66 @@ protected:
                         "Click to turn auto-quarantine **OFF** (Developer Mode) while developing or debugging scripts.");
                 }
                 ImGui::TextDisabled("Leaves broken scripts in Scripts/ so you can edit & reload immediately.");
+                ImGui::TextDisabled("Changes take effect and are saved immediately to fwl_prefs.ini.");
                 ImGui::Separator();
 
-                char retLbl[64];
-                if (qtCount > 0) {
-                    std::snprintf(retLbl, sizeof(retLbl), "Return All Quarantined Scripts (%zu) & Reload", qtCount);
+                if (qtCount == 0) {
+                    ImGui::TextDisabled("No scripts currently in Quarantine.");
                 } else {
-                    std::snprintf(retLbl, sizeof(retLbl), "No Scripts Currently in Quarantine");
-                }
-                ImGui::BeginDisabled(qtCount == 0);
-                if (ImGui::ButtonLink(retLbl)) {
-                    gPendingAction = PendingAction::ReturnQuarantined;
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::EndDisabled();
-
-                if (qtCount > 0) {
-                    ImGui::Spacing();
+                    ImGui::TextDisabled("Quarantined (%zu):", qtCount);
                     const size_t showN = std::min(qtCount, static_cast<size_t>(10));
+                    const ImVec4 badgeFg(1.0f, 1.0f, 1.0f, 1.0f);
+                    const ImVec4 scriptBadgeBg(0.145f, 0.388f, 0.922f, 1.0f); // #2563EB [S]
+                    const ImVec4 addonBadgeBg(0.427f, 0.157f, 0.851f, 1.0f);  // #6D28D9 [A]
                     for (size_t i = 0; i < showN; ++i) {
-                        ImGui::BulletText("%s", gQuarantinedFiles[i].c_str());
+                        const std::string& rel = gQuarantinedFiles[i];
+                        const size_t slashPos = rel.find('/');
+                        const bool isAddon = (slashPos != std::string::npos);
+                        ImGui::AlignTextToFramePadding();
+                        if (boldFont) pushMenuFont(boldFont);
+                        ImGui::Badge(isAddon ? "A" : "S", isAddon ? addonBadgeBg : scriptBadgeBg, &badgeFg);
+                        if (boldFont) ImGui::PopFont();
+                        ImGui::SameLine(0.0f, 6.0f);
+                        if (isAddon) {
+                            const std::string folderName = rel.substr(0, slashPos);
+                            ImGui::TextUnformatted(folderName.c_str());
+                            ImGui::SameLine(0.0f, 6.0f);
+                            ImGui::TextDisabled("(add-on)");
+                        } else {
+                            ImGui::TextUnformatted(rel.c_str());
+                        }
                     }
                     if (qtCount > showN) {
                         ImGui::TextDisabled("...and %zu more", qtCount - showN);
                     }
+
+                    ImGui::Spacing();
+                    ImGui::Separator();
+                    ImGui::Spacing();
+
+                    char retLbl[96];
+                    std::snprintf(retLbl, sizeof(retLbl), "Return All Quarantined Scripts (%zu) & Reload", qtCount);
+                    if (boldFont) pushMenuFont(boldFont);
+                    const float retBtnW = ImGui::CalcTextSize(retLbl).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+                    const float availW = ImGui::GetContentRegionAvail().x;
+                    if (availW > retBtnW) {
+                        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availW - retBtnW));
+                    }
+                    ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0.14f, 0.52f, 0.28f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.62f, 0.34f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0.11f, 0.44f, 0.23f, 1.0f));
+                    ImGui::PushStyleColor(ImGuiCol_Text,          ImVec4(1.00f, 1.00f, 1.00f, 1.0f));
+                    if (ImGui::ButtonLink(retLbl)) {
+                        gPendingAction = PendingAction::ReturnQuarantined;
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::PopStyleColor(4);
+                    if (boldFont) ImGui::PopFont();
+                    ImGui::TimedTooltip::TextMD(
+                        "**Return All Quarantined Scripts & Reload**\n\n"
+                        "Moves all quarantined scripts and add-on folders from `Scripts (Quarantine)/` back into `Scripts/` and immediately reloads Lua.");
                 }
 
-                ImGui::Separator();
-                ImGui::TextDisabled("Changes take effect and are saved immediately to fwl_prefs.ini.");
                 if (bodyFont) ImGui::PopFont();
                 ImGui::EndStripMenu();
             }
