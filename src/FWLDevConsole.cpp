@@ -2320,13 +2320,13 @@ protected:
                                                           const ImGui::TimedTooltip::TooltipConfig* tipCfg,
                                                           bool isLightCard) {
                         // Preserve ImGee 017a9ea text-change cooldown bypass for BeginStationaryTooltipProxy:
+                        const std::string hashKey = cardTitle + "|" + shortPath + "|" +
+                                                    std::to_string(static_cast<int>(origin)) + "|" +
+                                                    std::to_string(visibleWins) + "|" + std::to_string(totalWins) + "|" +
+                                                    (isLightCard ? "L|" : "D|") + bodyMd;
+                        const ImGuiID curHash = ImHashStr(hashKey.c_str());
                         {
                             auto& ttState = ImGui::TimedTooltip::GetTooltipStateMap()[tipId];
-                            const std::string hashKey = cardTitle + "|" + shortPath + "|" +
-                                                        std::to_string(static_cast<int>(origin)) + "|" +
-                                                        std::to_string(visibleWins) + "|" + std::to_string(totalWins) + "|" +
-                                                        (isLightCard ? "L|" : "D|") + bodyMd;
-                            const ImGuiID curHash = ImHashStr(hashKey.c_str());
                             if (isHov || ttState.is_displayed || ttState.hover_cycles > 0) {
                                 if (ttState.last_text_hash != curHash) {
                                     ttState.last_text_hash = curHash;
@@ -2379,34 +2379,62 @@ protected:
                             }
                         }
 
-                        // Measure body Markdown cleanly using ImGee's adaptive wrap-width & unbreakable-token rules
+                        // Measure body Markdown cleanly using ImGee's adaptive wrap-width & unbreakable-token rules,
+                        // caching (bodyW, wrapWidth) per (tipId, curHash, effScale) to skip redundant dry-runs on Frame 2+.
+                        struct CachedCardMeasure {
+                            ImGuiID hash = 0;
+                            float effScale = 0.0f;
+                            float defaultWrapW = 0.0f;
+                            float maxWrapW = 0.0f;
+                            float bodyW = 0.0f;
+                            float wrapW = 0.0f;
+                        };
+                        static std::unordered_map<ImGuiID, CachedCardMeasure> s_CardMeasureCache;
                         ImGui::MarkdownConfig mdCfg;
                         if (const ImGui::MarkdownConfig* base = ImGui::GetDefaultMarkdownConfig()) {
                             mdCfg = *base;
                         }
                         mdCfg.showCodeCopyButton = false;
-                        float targetW = tipCfg->default_wrap_width * effScale;
-                        const float maxW = tipCfg->max_wrap_width * effScale;
                         float bodyW = 0.0f;
                         if (!bodyMd.empty()) {
-                            ImGui::MarkdownConfig resolvedMd = mdCfg;
-                            ImGui::ResolveMarkdownConfigFonts(resolvedMd);
-                            const float maxTokW = ImGui::TimedTooltip::Detail::MeasureMaxUnbreakableMarkdownTokenWidth(
-                                bodyMd.c_str(), ImGui::GetFont(), resolvedMd, effScale);
-                            if (maxTokW > targetW) {
-                                targetW = std::min(std::ceil(maxTokW) + 6.0f * effScale, maxW);
-                            }
-                            ImGui::MarkdownConfig measureMd = mdCfg;
-                            measureMd.wrapWidth = -1.0f;
-                            ImVec2 rawBodySz = ImGui::MD::CalcMarkdownSize(tipId, 1, bodyMd, 0.0f, effScale, &measureMd);
-                            const float orphanLimit = std::min(targetW * 1.12f, maxW);
-                            if (rawBodySz.x <= orphanLimit) {
-                                bodyW = std::ceil(rawBodySz.x) + 4.0f * effScale;
-                                mdCfg.wrapWidth = std::min(std::max(targetW, bodyW), maxW);
+                            auto& cm = s_CardMeasureCache[tipId];
+                            const bool cacheValid =
+                                (cm.hash == curHash &&
+                                 std::fabs(cm.effScale - effScale) < 0.001f &&
+                                 std::fabs(cm.defaultWrapW - tipCfg->default_wrap_width) < 0.5f &&
+                                 std::fabs(cm.maxWrapW - tipCfg->max_wrap_width) < 0.5f &&
+                                 cm.bodyW > 0.0f);
+                            if (cacheValid) {
+                                bodyW = cm.bodyW;
+                                mdCfg.wrapWidth = cm.wrapW;
                             } else {
-                                mdCfg.wrapWidth = targetW;
-                                ImVec2 wrappedSz = ImGui::MD::CalcMarkdownSize(tipId, 2, bodyMd, targetW, effScale, &mdCfg);
-                                bodyW = std::max(targetW, std::ceil(wrappedSz.x)) + 4.0f * effScale;
+                                float targetW = tipCfg->default_wrap_width * effScale;
+                                const float maxW = tipCfg->max_wrap_width * effScale;
+                                ImGui::MarkdownConfig resolvedMd = mdCfg;
+                                ImGui::ResolveMarkdownConfigFonts(resolvedMd);
+                                const float maxTokW = ImGui::TimedTooltip::Detail::MeasureMaxUnbreakableMarkdownTokenWidth(
+                                    bodyMd.c_str(), ImGui::GetFont(), resolvedMd, effScale);
+                                if (maxTokW > targetW) {
+                                    targetW = std::min(std::ceil(maxTokW) + 6.0f * effScale, maxW);
+                                }
+                                ImGui::MarkdownConfig measureMd = mdCfg;
+                                measureMd.wrapWidth = -1.0f;
+                                ImVec2 rawBodySz = ImGui::MD::CalcMarkdownSize(tipId, 1, bodyMd, 0.0f, effScale, &measureMd);
+                                const float orphanLimit = std::min(targetW * 1.12f, maxW);
+                                if (rawBodySz.x <= orphanLimit) {
+                                    bodyW = std::ceil(rawBodySz.x) + 4.0f * effScale;
+                                    mdCfg.wrapWidth = std::min(std::max(targetW, bodyW), maxW);
+                                } else {
+                                    mdCfg.wrapWidth = targetW;
+                                    ImVec2 wrappedSz = ImGui::MD::CalcMarkdownSize(tipId, 2, bodyMd, targetW, effScale, &mdCfg);
+                                    bodyW = std::max(targetW, std::ceil(wrappedSz.x)) + 4.0f * effScale;
+                                }
+                                cm.hash = curHash;
+                                cm.effScale = effScale;
+                                cm.defaultWrapW = tipCfg->default_wrap_width;
+                                cm.maxWrapW = tipCfg->max_wrap_width;
+                                cm.bodyW = bodyW;
+                                cm.wrapW = mdCfg.wrapWidth;
                             }
                         }
 
@@ -3181,14 +3209,29 @@ protected:
                     ImGui::EndChild();
 
                     // Pinned confirmation-style batch-apply footer when user has toggled checkboxes:
-                    // Right-aligned [Discard] [Apply...] action pair, with [ ] Remember across restarts tucked cleanly below.
+                    // Right-aligned [ ] Remember across restarts above the bottom-right [Discard] [Apply...] pair.
                     if (hasPendingBatch) {
                         ImGui::Separator();
                         const bool needsReload = !mPendingSkipKeys.empty();
+                        const float rightInset = 4.0f;
                         ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.34f, 1.0f),
                                            needsReload
                                                ? "Not applied yet -- click Apply below, or closing will discard changes."
                                                : "Not applied yet -- click Load Selected below, or closing will discard changes.");
+                        if (needsReload) {
+                            const char* remLabel = "Remember across restarts";
+                            const float remW = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
+                                               ImGui::GetStyle().ItemInnerSpacing.x +
+                                               ImGui::CalcTextSize(remLabel).x + 2.0f;
+                            const float availRemW = ImGui::GetContentRegionAvail().x;
+                            if (availRemW > remW + rightInset) {
+                                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availRemW - remW - rightInset));
+                            }
+                            ImGui::MouseWheelCheckbox("Remember across restarts##ScPersistSkip", &mPersistPendingSkips, ImGuiMouseCursor_Hand);
+                            ImGui::TimedTooltip::TextMD(
+                                "**Save Disabled State to `fwl_prefs.ini`**\n\nWhen checked, clicking **Apply, Save & Reload** records unchecked scripts in `DisabledScripts` so they stay disabled across X-Plane restarts *(files on disk are untouched)*.");
+                        }
+
                         char applyLbl[96];
                         if (needsReload && !mPendingEnableKeys.empty()) {
                             std::snprintf(applyLbl, sizeof(applyLbl),
@@ -3211,7 +3254,6 @@ protected:
                         const float applyBtnW   = (applyVisEnd ? ImGui::CalcTextSize(applyLbl, applyVisEnd).x : ImGui::CalcTextSize(applyLbl).x) + framePadX * 2.0f;
                         const float discardBtnW = ImGui::CalcTextSize("Discard").x + framePadX * 2.0f;
                         const float btnPairGap  = 8.0f;
-                        const float rightInset  = 4.0f;
                         const float pairW       = discardBtnW + btnPairGap + applyBtnW;
                         const float availRowW   = ImGui::GetContentRegionAvail().x;
                         if (availRowW > pairW + rightInset) {
@@ -3252,20 +3294,6 @@ protected:
                                        ? "**Apply, Save & Reload**\n\nDisables unchecked scripts across X-Plane restarts *(saved to `fwl_prefs.ini`; files on disk are untouched)* and runs one clean **Reload Scripts**."
                                        : "**Apply & Reload (Session Only)**\n\nSkips unchecked scripts for this session *(files on disk are untouched)* and runs one clean **Reload Scripts**.")
                                 : "**Load Selected**\n\nRe-enables and loads checked scripts directly in-place without reloading other running scripts.");
-
-                        if (needsReload) {
-                            const char* remLabel = "Remember across restarts";
-                            const float remW = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
-                                               ImGui::GetStyle().ItemInnerSpacing.x +
-                                               ImGui::CalcTextSize(remLabel).x + 2.0f;
-                            const float availRemW = ImGui::GetContentRegionAvail().x;
-                            if (availRemW > remW + rightInset) {
-                                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availRemW - remW - rightInset));
-                            }
-                            ImGui::MouseWheelCheckbox("Remember across restarts##ScPersistSkip", &mPersistPendingSkips, ImGuiMouseCursor_Hand);
-                            ImGui::TimedTooltip::TextMD(
-                                "**Save Disabled State to `fwl_prefs.ini`**\n\nWhen checked, clicking **Apply, Save & Reload** records unchecked scripts in `DisabledScripts` so they stay disabled across X-Plane restarts *(files on disk are untouched)*.");
-                        }
                     }
 
                     if (bodyFont) ImGui::PopFont();
