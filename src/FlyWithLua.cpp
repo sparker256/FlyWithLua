@@ -936,6 +936,7 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.commandInfos = rec.commandInfos;
         s.openActionMacroIndex = FindOpenActionMacroForScript(key, s.openActionIsSwitch, s.openActionChecked);
         flwnd::CountScriptWindows(key, s.visibleWindowCount, s.totalWindowCount);
+        s.persistentDisabled = IsDisplayNamePersistentDisabled(rec.displayName);
         out.push_back(std::move(s));
     }
 
@@ -8590,7 +8591,8 @@ static bool RunScriptFileOnce(const std::string& resolvedPath,
         rec.displayName = shortName;
         if (!subfolderDir.empty()) rec.subfolderDir = subfolderDir;
         // Preserve SubfolderAddon promotion if a root Scripts/ stub loaded a Scripts (disabled)/<Subfolder>/ add-on
-        if (rec.origin != ScriptOrigin::SubfolderAddon || origin == ScriptOrigin::Internal)
+        // (unless explicitly forced to ManualRun / Internal, e.g. Run Once on a persistently disabled stub).
+        if (origin == ScriptOrigin::ManualRun || origin == ScriptOrigin::Internal || rec.origin != ScriptOrigin::SubfolderAddon)
         {
             rec.origin = origin;
         }
@@ -8825,6 +8827,35 @@ void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                           entry.origin,
                           openIfLazy);
     }
+}
+
+void RunSkippedScriptOnce(const std::string& key, bool openIfLazy)
+{
+    auto it = s_SessionSkippedScripts.find(key);
+    if (it == s_SessionSkippedScripts.end())
+        return;
+
+    const SkippedScriptSummary entry = it->second;
+    const bool keepDisabledAcrossRestarts = entry.isPersistent;
+    // Remove from current-session skipped list so it is running right now, WITHOUT touching
+    // s_PersistentDisabledDisplayNames / fwl_prefs.ini.
+    s_SessionSkippedScripts.erase(it);
+
+    if (!LuaIsRunning || FWLLua == nullptr)
+        return;
+
+    // When Remember (fwl_prefs.ini) is ON, run under ManualRun so it sits cleanly under
+    // [M] Run Manually rather than pretending to be enabled in Scripts/. On the next reload or
+    // X-Plane restart, DisabledScripts still keeps it disabled as configured.
+    const ScriptOrigin runOrigin = keepDisabledAcrossRestarts ? ScriptOrigin::ManualRun : entry.origin;
+    RunScriptFileOnce(entry.fullPath,
+                      entry.isSubfolder,
+                      /*force=*/false,
+                      /*reportToConsole=*/true,
+                      /*quiet=*/false,
+                      /*logToFile=*/true,
+                      runOrigin,
+                      openIfLazy);
 }
 
 static int LuaRunScript(lua_State* L)

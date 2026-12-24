@@ -135,6 +135,7 @@ struct LoadedScriptSummary {
     bool openActionChecked = false;
     int visibleWindowCount = 0;
     int totalWindowCount = 0;
+    bool persistentDisabled = false; // True when Run Once loaded a script that stays in DisabledScripts (fwl_prefs.ini)
 };
 
 struct SkippedScriptSummary {
@@ -166,6 +167,7 @@ void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,
                                bool openIfLazy = false,
                                bool persistSkips = false);
+void RunSkippedScriptOnce(const std::string& key, bool openIfLazy = true);
 void SkipScriptForSessionAndReload(const std::string& key);
 void UnskipScriptForSessionAndReload(const std::string& key);
 void ClearAllSessionSkippedScriptsAndReload();

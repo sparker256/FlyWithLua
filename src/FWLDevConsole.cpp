@@ -741,6 +741,7 @@ enum class PendingScriptAction {
     RunCommand,
     ApplySessionChanges,
     SkipAndReload,
+    RunSkippedOnce,
     UnskipAndLoad,
     UnskipAndOpen,
     ClearAllSkippedAndLoad
@@ -2278,6 +2279,10 @@ protected:
                             addGap();
                             st << "**Launches:** `" << escapeMd(flywithlua::ShortenPluginPathsInMessage(s.stubTargetPath), false) << "`";
                         }
+                        if (s.persistentDisabled) {
+                            addGap();
+                            st << "<color=#FBBF24><b>Running for this session only</b></color> *(still disabled across restarts in `fwl_prefs.ini`)*.";
+                        }
 
                         if (s.macros.size() == 1) {
                             addGap();
@@ -3113,29 +3118,16 @@ protected:
                         // Skipped / Disabled section (amber-tinted collapsible header with right-flush Load All)
                         if (!skippedList.empty()) {
                             float secTopY = 0.0f;
-                            bool loadAllClicked = false;
-                            bool anySkippedHasOpen = false;
-                            for (const auto& skItem : skippedList) {
-                                if (skItem.hadOpenAction) {
-                                    anySkippedHasOpen = true;
-                                    break;
-                                }
-                            }
                             drawSectionHeader("SecSkipped", "Skipped / Disabled", skippedList.size(), mSecSkippedOpen,
                                               ImVec4(0.98f, 0.78f, 0.34f, 1.0f),
                                               IM_COL32(92, 68, 22, 165), IM_COL32(114, 84, 28, 205),
                                               &secTopY,
-                                              "Load All", &loadAllClicked,
-                                              "Re-enable and load all skipped/disabled scripts silently in-place (also clears saved disables in `fwl_prefs.ini`).",
+                                              nullptr, nullptr, nullptr,
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                                               "Scripts currently skipped for this session or persistently disabled in `fwl_prefs.ini` (files on disk are untouched).");
-                            if (loadAllClicked) {
-                                gPendingScriptAction = PendingScriptAction::ClearAllSkippedAndLoad;
-                                gPendingScriptKey.clear();
-                            }
                             if (mSecSkippedOpen) {
-                                const float skipActColW = (anySkippedHasOpen ? 250.0f : 152.0f) + actRightBerth;
+                                const float skipActColW = 216.0f + actRightBerth;
                                 if (ImGui::BeginTable("##SecSkippedRows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH)) {
                                     ImGui::TableSetupColumn("Skipped", ImGuiTableColumnFlags_WidthStretch);
                                     ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, skipActColW);
@@ -3150,34 +3142,29 @@ protected:
                                         const float skChkOverhead = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
                                                                     ImGui::GetStyle().ItemInnerSpacing.x + 4.0f;
                                         const float skAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - skChkOverhead);
-                                        const std::string skLabel = wantEnable ? (sk.displayName + " (load)") : sk.displayName;
+                                        const std::string skLabel = wantEnable ? (sk.displayName + " (re-enable)") : sk.displayName;
                                         const std::string skShown = ellipsizeToWidth(skLabel, skAvail);
                                         const std::string skChkLbl = skShown + "###ScSkipChk";
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
-                                        const bool pushedWantCol = true;
-                                        if (pushedWantCol) {
-                                            ImGui::PushStyleColor(ImGuiCol_Text,
-                                                                  wantEnable ? ImVec4(0.45f, 0.90f, 0.58f, 1.0f)
-                                                                             : (sk.isPersistent
-                                                                                    ? ImVec4(0.95f, 0.72f, 0.34f, 0.90f)
-                                                                                    : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)));
-                                        }
+                                        ImGui::PushStyleColor(ImGuiCol_Text,
+                                                              wantEnable ? ImVec4(0.45f, 0.90f, 0.58f, 1.0f)
+                                                                         : (sk.isPersistent
+                                                                                ? ImVec4(0.95f, 0.72f, 0.34f, 0.90f)
+                                                                                : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)));
                                         if (ImGui::MouseWheelCheckbox(skChkLbl.c_str(), &wantEnable, ImGuiMouseCursor_Hand)) {
                                             if (wantEnable) mPendingEnableKeys.insert(sk.key);
                                             else mPendingEnableKeys.erase(sk.key);
                                         }
-                                        if (pushedWantCol) {
-                                            ImGui::PopStyleColor();
-                                        }
+                                        ImGui::PopStyleColor();
                                         ImGui::PopStyleVar();
                                         const std::string shortSk = flywithlua::ShortenPluginPathsInMessage(sk.fullPath);
                                         const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
                                         const std::string skBody =
                                             wantEnable
-                                                ? "**Not applied yet** -- click **Load Selected** below to take effect *(closing without applying discards this change)*."
+                                                ? "**Not applied yet** -- click **Re-enable & Load** below to restore this script to `Scripts/` *(also clears `Remember` from `fwl_prefs.ini`; closing without applying discards this change)*."
                                                 : (sk.isPersistent
-                                                       ? "**Disabled across restarts** *(saved in `fwl_prefs.ini`; file on disk is untouched)*.\n\nUncheck **Remember** to switch back to session-only, or click **Load** to re-enable."
-                                                       : "Skipped for this session *(disk untouched)*.\n\nCheck **Remember** to keep off across restarts, or click **Load** to re-enable.");
+                                                       ? "<color=#FBBF24><b>Disabled across restarts</b></color> *(saved in `fwl_prefs.ini`; file on disk is untouched)*.\n\nCheck the box to **re-enable permanently**, turn off **Remember** to switch back to session-only, or click **Run Once** to load for this session without clearing `fwl_prefs.ini`."
+                                                       : "<color=#FBBF24><b>Skipped</b></color> for this session *(file on disk is untouched)*.\n\nTurn on **Remember** to keep off across restarts, check the box to **re-enable**, or click **Run Once** to load immediately.");
                                         renderInspectorCardTooltip(
                                             ImGui::GetItemID(),
                                             ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
@@ -3188,55 +3175,43 @@ protected:
 
                                         ImGui::TableSetColumnIndex(1);
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
-                                        const float remBoxW = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
-                                                              ImGui::GetStyle().ItemInnerSpacing.x +
+                                        const float togH = std::floor(ImGui::GetFontSize() * 0.78f + 0.5f);
+                                        const float togW = std::floor(togH * 1.90f + 0.5f);
+                                        const float remTogW = togW + ImGui::GetStyle().ItemInnerSpacing.x +
                                                               ImGui::CalcTextSize("Remember").x + 4.0f;
-                                        const float loadW = ImGui::CalcTextSize("Load").x + 12.0f;
-                                        const float openW = sk.hadOpenAction ? (ImGui::CalcTextSize("Load & Open").x + 12.0f + 4.0f) : 0.0f;
-                                        const float totalW = remBoxW + 8.0f + loadW + openW;
+                                        const float runOnceW = ImGui::CalcTextSize("Run Once").x + 12.0f;
+                                        const float totalW = remTogW + 10.0f + runOnceW;
                                         const float colW = ImGui::GetContentRegionAvail().x;
                                         if (colW > totalW + actRightBerth) {
                                             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (colW - totalW - actRightBerth));
                                         }
                                         bool isPers = sk.isPersistent;
-                                        const bool pushedRemCol = isPers;
-                                        if (pushedRemCol) {
+                                        if (isPers) {
                                             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.78f, 0.34f, 1.0f));
                                         }
-                                        if (ImGui::MouseWheelCheckbox("Remember##ScKeepOff", &isPers, ImGuiMouseCursor_Hand)) {
+                                        if (ImGui::ToggleButton("Remember##ScKeepOff", &isPers)) {
                                             flywithlua::SetSkippedScriptPersistent(sk.key, isPers);
                                         }
-                                        if (pushedRemCol) {
+                                        if (isPers) {
                                             ImGui::PopStyleColor();
                                         }
                                         ImGui::TimedTooltip::TextMD(
                                             isPers
-                                                ? "Saved in `DisabledScripts` (`fwl_prefs.ini`) -- stays disabled across X-Plane restarts.\n\nUncheck to switch back to **session-only** skip (applies immediately)."
-                                                : "Check to save in `DisabledScripts` (`fwl_prefs.ini`) so this script stays off across X-Plane restarts *(applies immediately; file on disk is untouched)*.");
+                                                ? "**Saved in `DisabledScripts` (`fwl_prefs.ini`)** -- stays disabled across X-Plane restarts.\n\nToggle **OFF** to switch back to session-only skip *(applies immediately)*."
+                                                : "Toggle **ON** to save in `DisabledScripts` (`fwl_prefs.ini`) so this script stays off across X-Plane restarts *(applies immediately; file on disk is untouched)*.");
 
-                                        ImGui::SameLine(0.0f, 8.0f);
-                                        if (ImGui::ButtonLink("Load##ScUnskipOne", ImVec2(loadW, 0.0f))) {
-                                            gPendingScriptAction = PendingScriptAction::UnskipAndLoad;
+                                        ImGui::SameLine(0.0f, 10.0f);
+                                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
+                                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.52f, 0.80f, 1.0f));
+                                        if (ImGui::ButtonLink("Run Once##ScRunSkippedOnce", ImVec2(runOnceW, 0.0f))) {
+                                            gPendingScriptAction = PendingScriptAction::RunSkippedOnce;
                                             gPendingScriptKey = sk.key;
                                         }
+                                        ImGui::PopStyleColor(2);
                                         ImGui::TimedTooltip::TextMD(
                                             sk.isPersistent
-                                                ? "Re-enable (clears from `fwl_prefs.ini`) and load silently in-place (no full reload)."
-                                                : "Load this script silently in-place (no full reload).");
-                                        if (sk.hadOpenAction) {
-                                            ImGui::SameLine(0.0f, 4.0f);
-                                            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
-                                            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.24f, 0.52f, 0.80f, 1.0f));
-                                            if (ImGui::ButtonLink("Load & Open##ScUnskipOpen")) {
-                                                gPendingScriptAction = PendingScriptAction::UnskipAndOpen;
-                                                gPendingScriptKey = sk.key;
-                                            }
-                                            ImGui::PopStyleColor(2);
-                                            ImGui::TimedTooltip::TextMD(
-                                                sk.isPersistent
-                                                    ? "Re-enable (clears from `fwl_prefs.ini`), load in-place, and open/focus its window."
-                                                    : "Load this script in-place and immediately open/focus its window.");
-                                        }
+                                                ? "**Run Once (This Session Only)**\n\nLoads this script in-place (and opens its window if it has one) under **Run Manually** -- **keeps** `Remember` intact in `fwl_prefs.ini` so it remains disabled on next reload or restart."
+                                                : "**Run Once**\n\nLoads this script immediately in-place (and opens its window if it has one) without reloading other running scripts.");
                                         ImGui::PopStyleVar();
                                         ImGui::PopID();
                                     }
@@ -3274,7 +3249,7 @@ protected:
                         ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.34f, 1.0f),
                                            needsReload
                                                ? "Not applied yet -- click Apply below, or closing will discard changes."
-                                               : "Not applied yet -- click Load Selected below, or closing will discard changes.");
+                                               : "Not applied yet -- click Re-enable & Load below, or closing will discard changes.");
                         if (needsReload) {
                             const char* remLabel = "Remember across restarts";
                             const float remW = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
@@ -3303,7 +3278,7 @@ protected:
                                               : "Apply & Reload (skip %zu)##ScApplyBatch",
                                           mPendingSkipKeys.size());
                         } else {
-                            std::snprintf(applyLbl, sizeof(applyLbl), "Load Selected (%zu)##ScApplyBatch",
+                            std::snprintf(applyLbl, sizeof(applyLbl), "Re-enable & Load (%zu)##ScApplyBatch",
                                           mPendingEnableKeys.size());
                         }
                         const char* applyVisEnd = std::strstr(applyLbl, "##");
@@ -3351,7 +3326,7 @@ protected:
                                 ? (mPersistPendingSkips
                                        ? "**Apply, Save & Reload**\n\nDisables unchecked scripts across X-Plane restarts *(saved to `fwl_prefs.ini`; files on disk are untouched)* and runs one clean **Reload Scripts**."
                                        : "**Apply & Reload (Session Only)**\n\nSkips unchecked scripts for this session *(files on disk are untouched)* and runs one clean **Reload Scripts**.")
-                                : "**Load Selected**\n\nRe-enables and loads checked scripts directly in-place without reloading other running scripts.");
+                                : "**Re-enable & Load**\n\nRestores checked scripts back into `Scripts/` (clearing any saved `DisabledScripts` entries in `fwl_prefs.ini`) and loads them directly in-place without reloading other running scripts.");
                     }
 
                     if (bodyFont) ImGui::PopFont();
@@ -5843,6 +5818,9 @@ void OnFlightLoopTick() {
             }
             case PendingScriptAction::SkipAndReload:
                 flywithlua::SkipScriptForSessionAndReload(skey);
+                break;
+            case PendingScriptAction::RunSkippedOnce:
+                flywithlua::RunSkippedScriptOnce(skey, /*openIfLazy=*/true);
                 break;
             case PendingScriptAction::UnskipAndLoad:
                 flywithlua::ApplyScriptSessionChanges({}, {skey}, /*openIfLazy=*/false);
