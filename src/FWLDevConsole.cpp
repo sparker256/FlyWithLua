@@ -3156,7 +3156,7 @@ protected:
                                               nullptr, nullptr, nullptr,
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
-                                              "Scripts currently skipped for this session or kept disabled across restarts (files on disk are untouched).");
+                                              "Scripts currently skipped for this session or marked disabled in settings (script files themselves are untouched).");
                             if (mSecSkippedOpen) {
                                 const float skipActColW = 216.0f + actRightBerth;
                                 if (ImGui::BeginTable("##SecSkippedRows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH)) {
@@ -3192,10 +3192,10 @@ protected:
                                         const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
                                         const std::string skBody =
                                             wantEnable
-                                                ? "**Not applied yet** -- click **Re-enable & Load** below to restore this script to `Scripts/` *(clears saved disabled state; closing without applying discards this change)*."
+                                                ? "**Not applied yet** -- click **Re-enable & Load** below to restore this script to `Scripts/` *(clears disabled state in settings; closing without applying discards this change)*."
                                                 : (sk.isPersistent
-                                                       ? "<color=#FBBF24><b>Disabled across restarts</b></color> *(file on disk is untouched)*.\n\nCheck the box to **re-enable permanently**, slide <color=#FBBF24><b>Keep Off</b></color> off for session-only, or click **Run Once** to run for this session only."
-                                                       : "<color=#FBBF24><b>Skipped</b></color> for this session *(file on disk is untouched)*.\n\nSlide **Keep Off** on to stay disabled across restarts, check the box to **re-enable**, or click **Run Once** to load immediately.");
+                                                       ? "<color=#FBBF24><b>Disabled in settings</b></color> *(stays off across restarts; script file itself is untouched)*.\n\nCheck the box to **re-enable permanently**, slide <color=#FBBF24><b>Keep Off</b></color> off for session-only, or click **Run Once** to run for this session only."
+                                                       : "<color=#FBBF24><b>Skipped</b></color> for this session *(script file itself is untouched)*.\n\nSlide **Keep Off** on to mark disabled in settings across restarts, check the box to **re-enable**, or click **Run Once** to load immediately.");
                                         renderInspectorCardTooltip(
                                             ImGui::GetItemID(),
                                             ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
@@ -3228,8 +3228,8 @@ protected:
                                         }
                                         ImGui::TimedTooltip::TextMD(
                                             isPers
-                                                ? "**Keep Off (Across Restarts)**\n\nStays disabled across X-Plane restarts *(file on disk is untouched)*.\n\nSlide **OFF** to switch back to session-only skip *(applies immediately)*."
-                                                : "**Keep Off (Across Restarts)**\n\nSlide **ON** to keep this script disabled across X-Plane restarts *(applies immediately; file on disk is untouched)*.");
+                                                ? "**Keep Off (Marked Disabled in Settings)**\n\nStays disabled across X-Plane restarts *(script file itself is untouched)*.\n\nSlide **OFF** to switch back to session-only skip *(applies immediately)*."
+                                                : "**Keep Off (Save in Settings)**\n\nSlide **ON** to mark this script disabled in settings across X-Plane restarts *(applies immediately; script file itself is untouched)*.");
 
                                         ImGui::SameLine(0.0f, 10.0f);
                                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
@@ -3292,7 +3292,7 @@ protected:
                             }
                             ImGui::MouseWheelCheckbox("Keep off across restarts##ScPersistSkip", &mPersistPendingSkips, ImGuiMouseCursor_Hand);
                             ImGui::TimedTooltip::TextMD(
-                                "**Keep Off Across Restarts**\n\nWhen checked, clicking **Apply, Save & Reload** saves your disabled choices in preferences so unchecked scripts stay off across X-Plane restarts *(files on disk are untouched)*.");
+                                "**Keep Off Across Restarts**\n\nWhen checked, clicking **Apply, Save & Reload** marks unchecked scripts as disabled in settings so they stay off across X-Plane restarts *(script files themselves are untouched)*.");
                         }
 
                         char applyLbl[96];
@@ -3355,9 +3355,9 @@ protected:
                         ImGui::TimedTooltip::TextMD(
                             needsReload
                                 ? (mPersistPendingSkips
-                                       ? "**Apply, Save & Reload**\n\nDisables unchecked scripts across X-Plane restarts *(files on disk are untouched)* and runs one clean **Reload Scripts**."
-                                       : "**Apply & Reload (Session Only)**\n\nSkips unchecked scripts for this session *(files on disk are untouched)* and runs one clean **Reload Scripts**.")
-                                : "**Re-enable & Load**\n\nRestores checked scripts back into `Scripts/` (clearing any saved disabled state) and loads them directly in-place without reloading other running scripts.");
+                                       ? "**Apply, Save & Reload**\n\nMarks unchecked scripts disabled in settings across X-Plane restarts *(script files themselves are untouched)* and runs one clean **Reload Scripts**."
+                                       : "**Apply & Reload (Session Only)**\n\nSkips unchecked scripts for this session *(script files themselves are untouched)* and runs one clean **Reload Scripts**.")
+                                : "**Re-enable & Load**\n\nRestores checked scripts back into `Scripts/` (clearing any disabled state in settings) and loads them directly in-place without reloading other running scripts.");
                     }
 
                     if (bodyFont) ImGui::PopFont();
