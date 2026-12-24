@@ -6,16 +6,16 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|1890591447
+Documentation/ChangeLog.txt|1532072903
 Documentation/Examples/Creating a digital instrument.pdf|2701688954
 Documentation/Examples/First_Steps_Programming_FlyWithLua.pdf|1905268289
 Documentation/Examples/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
 Documentation/Examples/HeliTrim_Manual_en.pdf|3741343172
-Documentation/FlyWithLua_Manual_en.pdf|2002005232
-Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf|289944151
-Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf|1259711945
+Documentation/FlyWithLua_Manual_en.pdf|53013537
+Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf|3037401538
+Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf|315049206
 Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf|962820347
-Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf|845587267
+Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf|21378672
 Documentation/images/imgee/fig_callout_cards.png|2470214510
 Documentation/images/imgee/fig_chrome_glass_vs_opaque.png|1548497979
 Documentation/images/imgee/fig_chrome_panel.png|3601734406
@@ -118,11 +118,11 @@ Documentation/images/manual/imgui_demo.jpg|2272117471
 Documentation/images/manual/imgui_plots.jpg|2962537640
 Documentation/md/Ein_Arcaze_USB_ansteuern.md|1772623326
 Documentation/md/First_Steps_Programming_FlyWithLua.md|2309893328
-Documentation/md/FlyWithLua_Dear_ImGui_Font_Guide.md|43379921
-Documentation/md/FlyWithLua_LuiGee_UX_Guide.md|1841295992
-Documentation/md/FlyWithLua_Manual_en.md|186869827
+Documentation/md/FlyWithLua_Dear_ImGui_Font_Guide.md|3665276921
+Documentation/md/FlyWithLua_LuiGee_UX_Guide.md|3213068625
+Documentation/md/FlyWithLua_Manual_en.md|2659393496
 Documentation/md/FlyWithLua_Modern_XPLM_API_Guide.md|1532715440
-Documentation/md/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|984476446
+Documentation/md/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|2516680831
 Internals/EnterLineOfCode.lua|474413931
 Internals/FlyWithLua.exit|1933041503
 Internals/FlyWithLua.ini|518603212
@@ -154,17 +154,28 @@ Modules/socket/http.lua|1539814676
 Modules/socket/smtp.lua|2742678530
 Modules/socket/tp.lua|136651951
 Modules/socket/url.lua|1886845685
-README.txt|3406560329
+README.txt|99562745
 Scripts (disabled)/Check_DataRef.lua|3961242037
 Scripts (disabled)/Checklists/ICAO_A139_checklist.txt|3005301309
 Scripts (disabled)/Checklists/README.txt|3830178468
 Scripts (disabled)/Checklists/TAILNUMBER_N172SP_clist.txt|3365555249
 Scripts (disabled)/Checklists/TAILNUMBER_N750ZZ_checklist.txt|1864782120
 Scripts (disabled)/Checklists/global_checklist.txt|2095538570
+Scripts (disabled)/CockpitNotes/CockpitNotes.lua|-1
+Scripts (disabled)/CockpitNotes/changelog.txt|-1
+Scripts (disabled)/CockpitNotes/notes/cockpit_notes.md|-1
+Scripts (disabled)/CockpitNotes/notes/diversion_briefing.md|-1
+Scripts (disabled)/CockpitNotes/notes/fuel_and_weight.md|-1
+Scripts (disabled)/CockpitNotes/notes/ifr_navlog.md|-1
+Scripts (disabled)/CockpitNotes/notes/metar_taf_scratchpad.md|-1
+Scripts (disabled)/CockpitNotes/readme.txt|-1
+Scripts (disabled)/CockpitNotes/skunkcrafts_updater.cfg|-1
 Scripts (disabled)/Fmod_Demo.lua|3121534161
 Scripts (disabled)/GPX/FL95_EDDN_nach_EDDL.gpx|3073761449
 Scripts (disabled)/GPX/FL95_EDDS_nach_EDSB.gpx|2991211369
 Scripts (disabled)/GPX/Meinerzhagen nach Dortmund.gpx|4166462955
+Scripts (disabled)/ImGui_LuiGee_Demo.lua|3776698318
+Scripts (disabled)/ImGui_LuiGee_sound_settings.lua|1638398153
 Scripts (disabled)/Joystick_Sensitivity_xp11.lua|3044990269
 Scripts (disabled)/Legacy_OpenGL/HID test.lua|553550656
 Scripts (disabled)/Legacy_OpenGL/HUD module example.lua|2445015066
@@ -234,22 +245,12 @@ Scripts (disabled)/test command.lua|866826471
 Scripts (disabled)/test xml library LuaXML.lua|907867533
 Scripts (disabled)/test.xml|2015912251
 Scripts (disabled)/test_luasocket.lua|1673275739
-Scripts/CockpitNotes/CockpitNotes.lua|-1
-Scripts/CockpitNotes/changelog.txt|-1
-Scripts/CockpitNotes/notes/cockpit_notes.md|-1
-Scripts/CockpitNotes/notes/diversion_briefing.md|-1
-Scripts/CockpitNotes/notes/fuel_and_weight.md|-1
-Scripts/CockpitNotes/notes/ifr_navlog.md|-1
-Scripts/CockpitNotes/notes/metar_taf_scratchpad.md|-1
-Scripts/CockpitNotes/readme.txt|-1
-Scripts/CockpitNotes/skunkcrafts_updater.cfg|-1
-Scripts/ImGui_LuiGee_Demo.lua|398116479
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|3427310782
-mac_x64/FlyWithLua.xpl|2411334305
+lin_x64/FlyWithLua.xpl|815846395
+mac_x64/FlyWithLua.xpl|3546559267
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|3491737275
+win_x64/FlyWithLua.xpl|1485697305
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516

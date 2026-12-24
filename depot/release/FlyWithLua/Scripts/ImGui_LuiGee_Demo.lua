@@ -82,7 +82,7 @@ Everything in this demo is pure Lua! Open and inspect the source code of:
 `FlyWithLua/Scripts/ImGui_LuiGee_Demo.lua`
 
 For complete tutorials, API references, and architectural guides, see:
-* **User Guide:** [FlyWithLua_LuiGee_UX_Guide.pdf](file://Resources/plugins/FlyWithLua/Documentation/FlyWithLua_LuiGee_UX_Guide.pdf)
+* **User Guide:** [FlyWithLua_LuiGee_UX_Guide.pdf](file://Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf)
 * **ImGee Live Browser Playground (WASM):** [slgoldberg.github.io/ImGee/playground](https://slgoldberg.github.io/ImGee/playground/)
 * **ImGee Visual Dashboard:** [slgoldberg.github.io/ImGee](https://slgoldberg.github.io/ImGee/)
 * **ImGee C++ Architecture:** [slgoldberg/ImGee](https://github.com/slgoldberg/ImGee)
@@ -91,21 +91,50 @@ For complete tutorials, API references, and architectural guides, see:
 Created by **Steven L. Goldberg** (<handle>@slgoldberg</handle>) and the Rogers, with appreciation to **William R. Good** (<handle>@sparker256</handle>) for FlyWithLua and **Omar Cornut** (<handle>@ocornut</handle>) for Dear ImGui.
 ]]
 
+local function ensure_luigee_demo_wnd()
+    if not luigee_demo_wnd then
+        luigee_demo_wnd = create_luigee_window({
+            id               = "luigee_modern_ui_demo",
+            title            = "LuiGee Modern UI Demo",
+            chrome           = "panel",
+            width            = baseline_w,
+            height           = baseline_h,
+            min_width        = min_header_w,
+            min_height       = min_header_h,
+            placement        = "center",
+            resizable        = true,
+            visible          = true,
+            destroy_on_close = true,
+            on_build         = luigee_demo_on_build,
+            on_footer        = luigee_demo_on_footer,
+            on_close         = function()
+                luigee_demo_wnd = nil
+            end,
+        })
+    end
+    return luigee_demo_wnd
+end
+
 function show_luigee_demo()
-    if luigee_demo_wnd then
-        luigee_demo_wnd:show()
+    local w = ensure_luigee_demo_wnd()
+    if w then
+        w:show()
     end
 end
 
 function hide_luigee_demo()
     if luigee_demo_wnd then
-        luigee_demo_wnd:hide()
+        local w = luigee_demo_wnd
+        luigee_demo_wnd = nil
+        w:destroy()
     end
 end
 
 function toggle_luigee_demo()
-    if luigee_demo_wnd then
-        luigee_demo_wnd:toggle()
+    if not luigee_demo_wnd or not luigee_demo_wnd:is_visible() then
+        show_luigee_demo()
+    else
+        hide_luigee_demo()
     end
 end
 
@@ -182,7 +211,7 @@ function open_luigee_user_guide()
     if imgui.OpenLuiGeeGuide then
         imgui.OpenLuiGeeGuide()
     elseif imgui.OpenDocument then
-        imgui.OpenDocument("Resources/plugins/FlyWithLua/Documentation/FlyWithLua_LuiGee_UX_Guide.pdf")
+        imgui.OpenDocument("Resources/plugins/FlyWithLua/Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf")
     end
 end
 
@@ -359,142 +388,143 @@ function luigee_demo_on_build(wnd, x, y)
 
             imgui.Spacing()
             if imgui.CollapsingHeader("Pills, Badges & Custom Colors", 32) then
+                local tag_col2_x = math.floor(475 * content_zoom)
                 imgui.MD.TextWrapped("Enhance telemetry and cockpit status displays using inline XML-style tags:")
                 imgui.Spacing()
                 imgui.MD.Text("Status Pills:")
                 imgui.MD.Text("  `<pill green>SYSTEMS NORMAL</pill>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill green>SYSTEMS NORMAL</pill>")
 
                 imgui.MD.Text("  `<pill warning>LOW FUEL</pill>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill warning>LOW FUEL</pill>")
 
                 imgui.MD.Text("  `<pill error>ENGINE 2 FIRE</pill>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill error>ENGINE 2 FIRE</pill>")
 
                 imgui.MD.Text("  `<pill gray>OFFLINE</pill>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill gray>OFFLINE</pill>")
 
                 imgui.Spacing()
                 imgui.MD.Text("Badges:")
                 imgui.MD.Text("  `<badge blue>V2.2.1</badge>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<badge blue>V2.2.1</badge>")
 
                 imgui.MD.Text("  `<badge purple>PRO</badge>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<badge purple>PRO</badge>")
 
                 imgui.MD.Text("  `<badge green>XP12.4.4+</badge>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<badge green>XP12.4.4+</badge>")
 
                 imgui.Spacing()
                 imgui.MD.Text("Keyboard shortcuts:")
                 imgui.MD.Text("  `<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>`")
-                imgui.SameLine(395)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd>")
 
                 imgui.Spacing()
                 imgui.MD.Text("Custom Hex Colors:")
                 imgui.MD.Text("  `<color #00bc8c>Emerald</color>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<color #00bc8c>Emerald</color>")
 
                 imgui.MD.Text("  `<color #3498db>Aviation Sky</color>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<color #3498db>Aviation Sky</color>")
 
                 imgui.MD.Text("  `<color #e74c3c>Crimson Warning</color>`")
-                imgui.SameLine(360)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<color #e74c3c>Crimson Warning</color>")
 
                 imgui.Spacing()
-                local icon_col2_x = math.floor(475 * content_zoom)
                 imgui.MD.Text("Embedded Icons & Unary Annunciators:")
                 imgui.MD.Text("  `<pill icon=avionics_beacon color=#3498db>NAV / ALT</pill>`")
-                imgui.SameLine(icon_col2_x)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill icon=avionics_beacon color=#3498db>NAV / ALT</pill>")
 
                 imgui.MD.Text("  `<badge icon=avionics_beacon>v2.3.0</badge>`")
-                imgui.SameLine(icon_col2_x)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<badge icon=avionics_beacon>v2.3.0</badge>")
 
                 imgui.MD.Text("  `<pill icon=avionics_beacon orange>ON</pill>`")
-                imgui.SameLine(icon_col2_x)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill icon=avionics_beacon orange>ON</pill>")
 
                 imgui.MD.Text("  `<pill icon=avionics_beacon color=#e74c3c />` (Unary Capsule)")
-                imgui.SameLine(icon_col2_x)
+                imgui.SameLine(tag_col2_x)
                 imgui.MD.Text("<pill icon=avionics_beacon color=#e74c3c />")
             end
 
             imgui.Spacing()
             if imgui.CollapsingHeader("Strikethrough, Underline & Escaping", 32) then
+                local fmt_col2_x = math.floor(475 * content_zoom)
                 imgui.MD.Text("Strikethrough & Deletion Syntax:")
                 imgui.MD.Text("  `~~GFM strikethrough~~`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("~~GFM strikethrough~~")
 
                 imgui.MD.Text("  `$$ABC legacy strike$$`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("$$ABC legacy strike$$")
 
                 imgui.MD.Text("  `<s>HTML strike</s>` / `<del>deletion</del>`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<s>HTML strike</s> / <del>deletion</del>")
 
                 imgui.MD.Text("  `<s red>Colored strikethrough</s>`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<s red>Colored strikethrough</s>")
 
                 imgui.Spacing()
                 imgui.MD.Text("Underline & Insertion Syntax:")
                 imgui.MD.Text("  `++CriticMarkup underline++`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("++CriticMarkup underline++")
 
                 imgui.MD.Text("  `<u>HTML underline</u>` / `<ins>insertion</ins>`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<u>HTML underline</u> / <ins>insertion</ins>")
 
                 imgui.MD.Text("  `<u #f39c12>Warning yellow underline</u>`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<u #f39c12>Warning yellow underline</u>")
 
                 imgui.Spacing()
                 imgui.MD.Text("Punctuation Escaping (render formatting tokens literally):")
                 imgui.TextUnformatted("  \\*not italic\\*")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("\\*not italic\\*")
 
                 imgui.TextUnformatted("  \\[brackets\\]")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("\\[brackets\\]")
 
                 imgui.TextUnformatted("  \\$100")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("\\$100")
 
                 imgui.TextUnformatted("  \\# not heading")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("\\# not heading")
 
                 imgui.Spacing()
                 imgui.MD.Text("Code Spans & Backdropped Code Badges:")
                 imgui.TextUnformatted("  `inline monospace`")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("`inline monospace`")
 
                 imgui.TextUnformatted("  <code>code badge</code>")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<code>code badge</code>")
 
                 imgui.TextUnformatted("  <mono>mono badge</mono>")
-                imgui.SameLine(360)
+                imgui.SameLine(fmt_col2_x)
                 imgui.MD.Text("<mono>mono badge</mono>")
             end
 
@@ -1246,15 +1276,17 @@ end
                 imgui.Badge(selected_view_action, "primary")
 
                 imgui.Spacing()
+                local caret_up = (imgui.FA and imgui.FA.CARET_UP) or "^"
+                local caret_dn = (imgui.FA and imgui.FA.CARET_DOWN) or "v"
                 -- Button 1: Blossoms UP
-                if imgui.Button("View Options (Blossoms UP ^)##btnUp", 260, 32) then
+                if imgui.ButtonLink("View Options (Blossoms UP " .. caret_up .. ")##btnUp") then
                     imgui.OpenPopupAtItem("##ViewOptsPopup", imgui.PopupAnchor.AboveItem, imgui.PopupAlign.Left)
                 end
                 imgui.TimedTooltip.Text("Anchored with PopupAnchor.AboveItem -- opens upwards above this button!")
 
                 imgui.SameLine()
                 -- Button 2: Blossoms DOWN
-                if imgui.Button("Action Menu (Blossoms DOWN v)##btnDown", 260, 32) then
+                if imgui.ButtonLink("Action Menu (Blossoms DOWN " .. caret_dn .. ")##btnDown") then
                     imgui.OpenPopupAtItem("##ActionMenuPopup", imgui.PopupAnchor.BelowItem, imgui.PopupAlign.Right)
                 end
                 imgui.TimedTooltip.Text("Anchored with PopupAnchor.BelowItem -- opens downwards below this button!")
@@ -1455,7 +1487,7 @@ imgui.MD.Text("Status: <pill icon=live_radar color=#3498db>ONLINE</pill>")
                     elseif imgui.Button("Open Illustrated LuiGee UX Guide Window") then
                         open_luigee_user_guide()
                     end
-                    imgui.TimedTooltip.TextMD("Launches `Documentation/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
+                    imgui.TimedTooltip.TextMD("Launches `Documentation/md/FlyWithLua_LuiGee_UX_Guide.md` in a dedicated `ImgDocWindow` with TOC jump, **Find in Doc**, opacity, themes, and Retina lightboxes.")
 
                     if imgui.ShowImGeeDemoContent then
                         imgui.SameLine()
@@ -1597,21 +1629,12 @@ Execute immediately on reaching DA without visual contact, or if lateral deviati
     end
 end
 
--- Create the managed LuiGee "panel" window (starts hidden; toggled via command/macro)
-luigee_demo_wnd = create_luigee_window({
-    id           = "luigee_modern_ui_demo",
-    title        = "LuiGee Modern UI Demo",
-    chrome       = "panel",
-    width        = baseline_w,
-    height       = baseline_h,
-    min_width    = min_header_w,
-    min_height   = min_header_h,
-    placement    = "center",
-    resizable    = true,
-    visible      = false,
-    command      = "FlyWithLua/LuiGee/toggle",
-    command_desc = "Toggle FlyWithLua LuiGee Modern UI Demo window",
-    macro        = "ImGui LuiGee Demo (Modern UI)",
-    on_build     = luigee_demo_on_build,
-    on_footer    = luigee_demo_on_footer,
-})
+-- Register command & macro lazily (zero XPLM window created until the user opens the demo)
+create_command(
+    "FlyWithLua/LuiGee/toggle",
+    "Toggle FlyWithLua LuiGee Modern UI Demo window",
+    "toggle_luigee_demo()",
+    "",
+    ""
+)
+add_macro("ImGui LuiGee Demo (Modern UI)", "command_once('FlyWithLua/LuiGee/toggle')")

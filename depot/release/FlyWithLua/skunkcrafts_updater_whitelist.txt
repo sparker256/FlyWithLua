@@ -6,72 +6,132 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|4167482697
-Documentation/Creating a digital instrument.pdf|2701688954
-Documentation/Ein_Arcaze_USB_ansteuern.epub|854573180
-Documentation/Ein_Arcaze_USB_ansteuern.md|1772623326
-Documentation/First_Steps_Programming_FlyWithLua.epub|513387515
-Documentation/First_Steps_Programming_FlyWithLua.md|2309893328
-Documentation/First_Steps_Programming_FlyWithLua.pdf|1905268289
-Documentation/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
-Documentation/FlyWithLua_Dear_ImGui_Font_Guide.md|3523018144
-Documentation/FlyWithLua_Dear_ImGui_Font_Guide.pdf|4225454294
-Documentation/FlyWithLua_LuiGee_UX_Guide.md|4037019406
-Documentation/FlyWithLua_LuiGee_UX_Guide.pdf|1554865427
-Documentation/FlyWithLua_Manual_en.epub|2214912086
-Documentation/FlyWithLua_Manual_en.pdf|353288994
-Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|1531315137
-Documentation/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf|455242374
-Documentation/FlyWithLua_XSB_Einstieg_DE.pdf|2020030028
-Documentation/HeliTrim_Manual_en.pdf|3741343172
-Documentation/Linux_LDD_Output.txt|4231129916
-Documentation/images/fig_callout_cards.png|2470214510
-Documentation/images/fig_clickable_links.png|2698627684
-Documentation/images/fig_cockpit_scratchpad.png|1013401997
-Documentation/images/fig_code_blocks.png|1645701766
-Documentation/images/fig_copy_button.png|627559203
-Documentation/images/fig_doc_viewer.png|1784485967
-Documentation/images/fig_file_dialog.png|1047950593
-Documentation/images/fig_gfm_tables.png|1926938822
-Documentation/images/fig_markdown_floats_captions.png|4263829996
-Documentation/images/fig_pills_and_badges.png|279165835
-Documentation/images/fig_popup_menus.png|3239474566
-Documentation/images/fig_rotary_knobs.png|686523454
-Documentation/images/fig_sliders_reset.png|2933148485
-Documentation/images/fig_spinners_and_dials.png|1102050164
-Documentation/images/fig_themes_comparison.png|2581780512
-Documentation/images/fig_timed_tooltips.png|1034971667
-Documentation/images/fig_toggle_switches.png|187861422
-Documentation/images/fig_typography_styled_text.png|2252781513
-Documentation/images/fig_vector_icons.png|3137490140
-Documentation/images/light/fig_callout_cards.png|4200059710
-Documentation/images/light/fig_clickable_links.png|4158249329
-Documentation/images/light/fig_code_blocks.png|2205304356
-Documentation/images/light/fig_copy_button.png|159990493
-Documentation/images/light/fig_doc_viewer.png|881294682
-Documentation/images/light/fig_file_dialog.png|1044221035
-Documentation/images/light/fig_gfm_tables.png|2208734670
-Documentation/images/light/fig_markdown_floats_captions.png|3499354186
-Documentation/images/light/fig_pills_and_badges.png|2464229738
-Documentation/images/light/fig_popup_menus.png|789401416
-Documentation/images/light/fig_rotary_knobs.png|2883487968
-Documentation/images/light/fig_sliders_reset.png|268136898
-Documentation/images/light/fig_spinners_and_dials.png|374469091
-Documentation/images/light/fig_themes_comparison.png|530938622
-Documentation/images/light/fig_timed_tooltips.png|3047185205
-Documentation/images/light/fig_toggle_switches.png|429958755
-Documentation/images/light/fig_typography_styled_text.png|2288738463
-Documentation/images/light/fig_vector_icons.png|612135335
+Documentation/ChangeLog.txt|1890591447
+Documentation/Examples/Creating a digital instrument.pdf|2701688954
+Documentation/Examples/First_Steps_Programming_FlyWithLua.pdf|1905268289
+Documentation/Examples/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
+Documentation/Examples/HeliTrim_Manual_en.pdf|3741343172
+Documentation/FlyWithLua_Manual_en.pdf|2002005232
+Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf|289944151
+Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf|1259711945
+Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf|962820347
+Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf|845587267
+Documentation/images/imgee/fig_callout_cards.png|2470214510
+Documentation/images/imgee/fig_chrome_glass_vs_opaque.png|1548497979
+Documentation/images/imgee/fig_chrome_panel.png|3601734406
+Documentation/images/imgee/fig_chrome_panel_94.png|2702539503
+Documentation/images/imgee/fig_chrome_panel_collapsed.png|3004590011
+Documentation/images/imgee/fig_chrome_panel_header.png|1022631791
+Documentation/images/imgee/fig_chrome_popped_out.png|4258768615
+Documentation/images/imgee/fig_chrome_vr_mode.png|565629324
+Documentation/images/imgee/fig_chrome_widget_closed.png|3621568582
+Documentation/images/imgee/fig_chrome_widget_open.png|3157393213
+Documentation/images/imgee/fig_chrome_zoom_and_fit.png|1971490232
+Documentation/images/imgee/fig_clickable_links.png|2698627684
+Documentation/images/imgee/fig_cockpit_scratchpad.png|1013401997
+Documentation/images/imgee/fig_code_blocks.png|1645701766
+Documentation/images/imgee/fig_copy_button.png|627559203
+Documentation/images/imgee/fig_doc_viewer.png|3688697355
+Documentation/images/imgee/fig_file_dialog.png|1047950593
+Documentation/images/imgee/fig_gfm_tables.png|1926938822
+Documentation/images/imgee/fig_markdown_floats_captions.png|4263829996
+Documentation/images/imgee/fig_pills_and_badges.png|279165835
+Documentation/images/imgee/fig_popup_menus.png|3239474566
+Documentation/images/imgee/fig_rotary_knobs.png|686523454
+Documentation/images/imgee/fig_sliders_reset.png|2933148485
+Documentation/images/imgee/fig_spinners_and_dials.png|1102050164
+Documentation/images/imgee/fig_theme_swatch_charcoal.png|3166347449
+Documentation/images/imgee/fig_theme_swatch_classic.png|4092670381
+Documentation/images/imgee/fig_theme_swatch_dark.png|2796720090
+Documentation/images/imgee/fig_theme_swatch_paper_light.png|2183615450
+Documentation/images/imgee/fig_theme_swatch_rusty.png|3428853378
+Documentation/images/imgee/fig_theme_swatches_grid.png|1671616844
+Documentation/images/imgee/fig_themes_comparison.png|2581780512
+Documentation/images/imgee/fig_timed_tooltips.png|1034971667
+Documentation/images/imgee/fig_toggle_switches.png|187861422
+Documentation/images/imgee/fig_typography_styled_text.png|2252781513
+Documentation/images/imgee/fig_vector_icons.png|3137490140
+Documentation/images/imgee/light/fig_callout_cards.png|4200059710
+Documentation/images/imgee/light/fig_clickable_links.png|4158249329
+Documentation/images/imgee/light/fig_code_blocks.png|2205304356
+Documentation/images/imgee/light/fig_copy_button.png|159990493
+Documentation/images/imgee/light/fig_file_dialog.png|1044221035
+Documentation/images/imgee/light/fig_gfm_tables.png|2208734670
+Documentation/images/imgee/light/fig_markdown_floats_captions.png|3499354186
+Documentation/images/imgee/light/fig_pills_and_badges.png|2464229738
+Documentation/images/imgee/light/fig_popup_menus.png|789401416
+Documentation/images/imgee/light/fig_rotary_knobs.png|2883487968
+Documentation/images/imgee/light/fig_sliders_reset.png|268136898
+Documentation/images/imgee/light/fig_spinners_and_dials.png|374469091
+Documentation/images/imgee/light/fig_themes_comparison.png|530938622
+Documentation/images/imgee/light/fig_timed_tooltips.png|3047185205
+Documentation/images/imgee/light/fig_toggle_switches.png|429958755
+Documentation/images/imgee/light/fig_typography_styled_text.png|2288738463
+Documentation/images/imgee/light/fig_vector_icons.png|612135335
+Documentation/images/imgee/themes/charcoal/fig_chrome_panel.png|3601734406
+Documentation/images/imgee/themes/charcoal/fig_chrome_panel_94.png|2702539503
+Documentation/images/imgee/themes/charcoal/fig_chrome_panel_collapsed.png|3004590011
+Documentation/images/imgee/themes/charcoal/fig_chrome_panel_header.png|1022631791
+Documentation/images/imgee/themes/charcoal/fig_chrome_popped_out.png|4258768615
+Documentation/images/imgee/themes/charcoal/fig_chrome_vr_mode.png|565629324
+Documentation/images/imgee/themes/charcoal/fig_chrome_widget_closed.png|3621568582
+Documentation/images/imgee/themes/charcoal/fig_chrome_widget_open.png|3157393213
+Documentation/images/imgee/themes/classic/fig_chrome_panel.png|3637260262
+Documentation/images/imgee/themes/classic/fig_chrome_panel_94.png|4172367965
+Documentation/images/imgee/themes/classic/fig_chrome_panel_collapsed.png|3039675607
+Documentation/images/imgee/themes/classic/fig_chrome_panel_header.png|3178675767
+Documentation/images/imgee/themes/classic/fig_chrome_popped_out.png|292742872
+Documentation/images/imgee/themes/classic/fig_chrome_vr_mode.png|3724119786
+Documentation/images/imgee/themes/classic/fig_chrome_widget_closed.png|280513072
+Documentation/images/imgee/themes/classic/fig_chrome_widget_open.png|2178635916
+Documentation/images/imgee/themes/dark/fig_chrome_panel.png|139042121
+Documentation/images/imgee/themes/dark/fig_chrome_panel_94.png|2111533537
+Documentation/images/imgee/themes/dark/fig_chrome_panel_collapsed.png|3435712645
+Documentation/images/imgee/themes/dark/fig_chrome_panel_header.png|3915439131
+Documentation/images/imgee/themes/dark/fig_chrome_popped_out.png|2594329917
+Documentation/images/imgee/themes/dark/fig_chrome_vr_mode.png|990989068
+Documentation/images/imgee/themes/dark/fig_chrome_widget_closed.png|3157353616
+Documentation/images/imgee/themes/dark/fig_chrome_widget_open.png|1178556087
+Documentation/images/imgee/themes/paper_light/fig_chrome_panel.png|1801927505
+Documentation/images/imgee/themes/paper_light/fig_chrome_panel_94.png|1840430831
+Documentation/images/imgee/themes/paper_light/fig_chrome_panel_collapsed.png|3157652903
+Documentation/images/imgee/themes/paper_light/fig_chrome_panel_header.png|1389284522
+Documentation/images/imgee/themes/paper_light/fig_chrome_popped_out.png|3004703545
+Documentation/images/imgee/themes/paper_light/fig_chrome_vr_mode.png|180512531
+Documentation/images/imgee/themes/paper_light/fig_chrome_widget_closed.png|528029740
+Documentation/images/imgee/themes/paper_light/fig_chrome_widget_open.png|462641914
+Documentation/images/imgee/themes/rusty/fig_chrome_panel.png|3097432958
+Documentation/images/imgee/themes/rusty/fig_chrome_panel_94.png|2136259899
+Documentation/images/imgee/themes/rusty/fig_chrome_panel_collapsed.png|3920488280
+Documentation/images/imgee/themes/rusty/fig_chrome_panel_header.png|2236571285
+Documentation/images/imgee/themes/rusty/fig_chrome_popped_out.png|2552914464
+Documentation/images/imgee/themes/rusty/fig_chrome_vr_mode.png|1206006442
+Documentation/images/imgee/themes/rusty/fig_chrome_widget_closed.png|3092810126
+Documentation/images/imgee/themes/rusty/fig_chrome_widget_open.png|102344941
+Documentation/images/manual/FMOD_Logo.png|2766726629
+Documentation/images/manual/FWLclassic.jpg|3408025263
+Documentation/images/manual/FlyWithLuaFloatingWindow.jpg|1228391867
+Documentation/images/manual/FlyWithLua_logo.jpg|1261115715
+Documentation/images/manual/LogPilotHeadPosition.jpg|1997198190
+Documentation/images/manual/Radio_Entry_Window.jpg|2339454848
+Documentation/images/manual/imgui_demo.jpg|2272117471
+Documentation/images/manual/imgui_plots.jpg|2962537640
+Documentation/md/Ein_Arcaze_USB_ansteuern.md|1772623326
+Documentation/md/First_Steps_Programming_FlyWithLua.md|2309893328
+Documentation/md/FlyWithLua_Dear_ImGui_Font_Guide.md|43379921
+Documentation/md/FlyWithLua_LuiGee_UX_Guide.md|1841295992
+Documentation/md/FlyWithLua_Manual_en.md|186869827
+Documentation/md/FlyWithLua_Modern_XPLM_API_Guide.md|1532715440
+Documentation/md/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|984476446
 Internals/EnterLineOfCode.lua|474413931
 Internals/FlyWithLua.exit|1933041503
-Internals/FlyWithLua.ini|1329658182
+Internals/FlyWithLua.ini|518603212
 Internals/SaveInitialAssignments.ini|2213658515
-Internals/XSquawkBox.lua|3245815605
 Internals/arcaze.lua|1988239663
-Internals/bubbles.lua|2935120441
-Internals/button_sniffer.lua|1982551109
+Internals/bubbles.lua|1663935600
+Internals/button_sniffer.lua|2987494307
 Internals/graphics.lua|1024803632
-Internals/keystroke_sniffer.lua|3671156981
+Internals/keystroke_sniffer.lua|2492826799
 Internals/md5.lua|4291951915
 Internals/memory heartbeat.lua|3919879682
 Internals/memutils.lua|725730710
@@ -94,96 +154,66 @@ Modules/socket/http.lua|1539814676
 Modules/socket/smtp.lua|2742678530
 Modules/socket/tp.lua|136651951
 Modules/socket/url.lua|1886845685
-README.txt|252308143
-Scripts (disabled)/3D head positions.lua|2568723024
-Scripts (disabled)/ATC_debug_logging.lua|3496841948
+README.txt|3406560329
 Scripts (disabled)/Check_DataRef.lua|3961242037
 Scripts (disabled)/Checklists/ICAO_A139_checklist.txt|3005301309
-Scripts (disabled)/Checklists/README.txt|89491932
+Scripts (disabled)/Checklists/README.txt|3830178468
 Scripts (disabled)/Checklists/TAILNUMBER_N172SP_clist.txt|3365555249
 Scripts (disabled)/Checklists/TAILNUMBER_N750ZZ_checklist.txt|1864782120
 Scripts (disabled)/Checklists/global_checklist.txt|2095538570
-Scripts (disabled)/DataRefAccessSpeed.lua|2571282967
-Scripts (disabled)/DoEveryFrameAfterDemo.lua|21609952
-Scripts (disabled)/FFI test (Windows only).lua|4122168561
-Scripts (disabled)/Flip_Squawk_Code_for_VFR.lua|1593141584
-Scripts (disabled)/Fmod_Demo.lua|2338041534
+Scripts (disabled)/Fmod_Demo.lua|3121534161
 Scripts (disabled)/GPX/FL95_EDDN_nach_EDDL.gpx|3073761449
 Scripts (disabled)/GPX/FL95_EDDS_nach_EDSB.gpx|2991211369
 Scripts (disabled)/GPX/Meinerzhagen nach Dortmund.gpx|4166462955
-Scripts (disabled)/HID test.lua|553550656
-Scripts (disabled)/HUD module example.lua|2445015066
-Scripts (disabled)/HUD module test.lua|880242635
-Scripts (disabled)/Heading_helper.lua|3055058852
-Scripts (disabled)/HeliTrim.lua|2268611647
-Scripts (disabled)/HeliTrim_XP10.lua|1845445770
-Scripts (disabled)/Instrumententest.lua|1700187080
-Scripts (disabled)/Joystick_Sensitivity.lua|3044990269
-Scripts (disabled)/OpenAL_Test.lua|4009940156
-Scripts (disabled)/OpenDoors.lua|2405724236
+Scripts (disabled)/Joystick_Sensitivity_xp11.lua|3044990269
+Scripts (disabled)/Legacy_OpenGL/HID test.lua|553550656
+Scripts (disabled)/Legacy_OpenGL/HUD module example.lua|2445015066
+Scripts (disabled)/Legacy_OpenGL/HUD module test.lua|880242635
+Scripts (disabled)/Legacy_OpenGL/Heading_helper.lua|3055058852
+Scripts (disabled)/Legacy_OpenGL/HeliTrim.lua|2268611647
+Scripts (disabled)/Legacy_OpenGL/WaitForCommandToBeCreated.lua|2348752897
+Scripts (disabled)/Legacy_OpenGL/XPLMFindCommand_Test.lua|1066985946
+Scripts (disabled)/Legacy_OpenGL/display clist.lua|3621441890
+Scripts (disabled)/Legacy_OpenGL/floating_wnd_demo.lua|3621404174
+Scripts (disabled)/Legacy_OpenGL/floating_wnd_reference_test.lua|3976245221
+Scripts (disabled)/Legacy_OpenGL/heading speed altitude instrument.lua|233090036
+Scripts (disabled)/Legacy_OpenGL/quick settings.lua|3159487586
+Scripts (disabled)/Legacy_OpenGL/show gear deployment.lua|1838654038
+Scripts (disabled)/Legacy_OpenGL/simple mouse driven radio.lua|1968926126
+Scripts (disabled)/Legacy_OpenGL/smooth example.lua|2902393239
+Scripts (disabled)/LuiGee_Font_Demo.lua|2171038132
+Scripts (disabled)/LuiGee_Frame_Times_Info.lua|3606006431
+Scripts (disabled)/LuiGee_Hello_World.lua|2199352308
+Scripts (disabled)/LuiGee_Positive_Negative_Edge_Flip_Test.lua|37534568
+Scripts (disabled)/LuiGee_XPLMGetMETARForAirport_Demo.lua|15227001
+Scripts (disabled)/LuiGee_XPLMGetWeatherAtLocation_Demo.lua|78781648
 Scripts (disabled)/Place Aircraft At Airport ICAO.lua|4234011321
 Scripts (disabled)/Place Aircraft At Location.lua|1215048883
 Scripts (disabled)/QNH_helper.lua|2242047372
 Scripts (disabled)/Radio_Entry_Window.jpg|2339454848
-Scripts (disabled)/Set_LOD_bias_rat_using_ffi.lua|121961540
-Scripts (disabled)/Set_fog_be_gone_using_ffi.lua|1647763194
 Scripts (disabled)/SimpleTrim.lua|3974531363
 Scripts (disabled)/Situation_Tests/KCLE_Cessna Skyhawk Situation.sit|2651753632
 Scripts (disabled)/Situation_Tests/KDEN_Cessna Skyhawk Situation.sit|485590737
 Scripts (disabled)/Situation_Tests/KERI_Cessna Skyhawk Situation.sit|535912607
 Scripts (disabled)/Situation_Tests/KROC_Cessna Skyhawk Situation.sit|2348137404
 Scripts (disabled)/Situation_Tests/KYNG_Cessna Skyhawk Situation.sit|2641193027
-Scripts (disabled)/SpeakNoText.lua|1963388281
-Scripts (disabled)/StringTest.lua|1589308102
+Scripts (disabled)/StringTest_xp11.lua|1589308102
 Scripts (disabled)/VFR autopilot helper.lua|4275544050
-Scripts (disabled)/VFR weather.lua|59835303
-Scripts (disabled)/WaitForCommandToBeCreated.lua|2348752897
-Scripts (disabled)/XPLMFindCommand_Test.lua|1066985946
+Scripts (disabled)/VFR weather_xp11.lua|2430457075
 Scripts (disabled)/XPLMSpeakString_Test.lua|2865044895
-Scripts (disabled)/XSB_helper.lua|3948136983
-Scripts (disabled)/XSB_text_message_bubbles.lua|74532698
-Scripts (disabled)/alt_set_1000.lua|1301386727
-Scripts (disabled)/anti rollover brake.lua|3918462037
-Scripts (disabled)/automatic set qnh.lua|1673865550
 Scripts (disabled)/automatic_cowl_flaps.lua|3435322443
 Scripts (disabled)/autopilot 100ft up-down command.lua|2127388383
-Scripts (disabled)/autopilot infoline.lua|1495280756
 Scripts (disabled)/bubble copilot.lua|296215914
-Scripts (disabled)/call ATC on airport.lua|1244188396
-Scripts (disabled)/command_begin_example.lua|1637961915
-Scripts (disabled)/coolie hat radio.lua|124607514
 Scripts (disabled)/custom datarefs.lua|140173768
-Scripts (disabled)/directory test.lua|3029254147
-Scripts (disabled)/display clist.lua|3621441890
-Scripts (disabled)/flip boolean.lua|646549901
-Scripts (disabled)/floating_wnd_demo.lua|3621404174
-Scripts (disabled)/floating_wnd_demo_SCREEN_HEIGHT.lua|3673492340
-Scripts (disabled)/floating_wnd_get_handle_ffi_test-IanQ.lua|2574876431
-Scripts (disabled)/floating_wnd_graphics_test.lua|3817879062
-Scripts (disabled)/floating_wnd_hasi.lua|3141694160
-Scripts (disabled)/floating_wnd_new_XPLM_methods.lua|2588772222
-Scripts (disabled)/floating_wnd_reference_test.lua|3976245221
-Scripts (disabled)/floating_wnd_show gear deployment.lua|3937992246
-Scripts (disabled)/floating_wnd_test.lua|3729851303
-Scripts (disabled)/floating_wnd_text_font_color_test.lua|2130543712
 Scripts (disabled)/get_axis_assignments.lua|1666579454
-Scripts (disabled)/gpu.lua|4009581566
-Scripts (disabled)/graphics test.lua|4173858768
-Scripts (disabled)/heading speed altitude instrument.lua|233090036
 Scripts (disabled)/hid_filled_feature_report_demo.lua|2252342000
 Scripts (disabled)/homebrew single engine piston aircraft ignition key example.lua|2237159909
 Scripts (disabled)/imgui_buttons_demo.lua|15156301
-Scripts (disabled)/imgui_child_window.lua|3246082407
 Scripts (disabled)/imgui_child_window_set_position.lua|4143434940
 Scripts (disabled)/imgui_create_xp12_fdr_file.lua|1203419842
-Scripts (disabled)/imgui_custom_font_demo_window.lua|3045621296
 Scripts (disabled)/imgui_demo.jpg|1350329095
 Scripts (disabled)/imgui_demo.lua|2847810709
 Scripts (disabled)/imgui_font_fallback_and_reload_test.lua|1854915459
-Scripts (disabled)/imgui_fonts_demo_window.lua|1595452612
-Scripts (disabled)/imgui_fonts_demo_window_macro.lua|3750310214
-Scripts (disabled)/imgui_fps.lua|2734901046
-Scripts (disabled)/imgui_frame_time_info.lua|3502224377
 Scripts (disabled)/imgui_get_lat_lon.lua|3814513576
 Scripts (disabled)/imgui_hello_world.lua|1867628385
 Scripts (disabled)/imgui_load_situation_demo.lua|538669238
@@ -193,40 +223,17 @@ Scripts (disabled)/imgui_set_position_demo.lua|1896500299
 Scripts (disabled)/imgui_show_axis.lua|1780716189
 Scripts (disabled)/imgui_show_hide_window_with_command.lua|3798190650
 Scripts (disabled)/imgui_show_hide_window_with_dataref.lua|2742395182
-Scripts (disabled)/imgui_show_plugin_info_in_vr.lua|2054316113
 Scripts (disabled)/imgui_test_write_xlua_datarefs.lua|1690499391
 Scripts (disabled)/imgui_xp12_sound_settings.lua|499303871
 Scripts (disabled)/imgui_yoke_pedals_visualizer.lua|396057382
-Scripts (disabled)/keep monitor alive on Windows.lua|2538056009
-Scripts (disabled)/lean_helper.lua|2869766076
-Scripts (disabled)/lfs_testscript.lua|251138694
 Scripts (disabled)/little arcaze radio.lua|1329969078
 Scripts (disabled)/magic table test.lua|3561983810
-Scripts (disabled)/mixture_spline.lua|2954812562
 Scripts (disabled)/new little arcaze radio.lua|307053713
-Scripts (disabled)/play_sound_with_dataref.lua|3646359255
 Scripts (disabled)/program GPX files into FMC.lua|1559584675
-Scripts (disabled)/quick settings.lua|3159487586
-Scripts (disabled)/reload scenery.lua|2165498035
-Scripts (disabled)/show gear deployment.lua|1838654038
-Scripts (disabled)/show last metar and next airport.lua|958326280
-Scripts (disabled)/show pilots head info.lua|1274577369
-Scripts (disabled)/simple mouse driven radio.lua|1968926126
-Scripts (disabled)/smooth example.lua|2902393239
-Scripts (disabled)/stupid bubble test.lua|1985453274
-Scripts (disabled)/test 32-bit.lua32.txt|4072952301
-Scripts (disabled)/test 64-bit.lua64|680790634
-Scripts (disabled)/test GLUT fonts.lua|2473840743
 Scripts (disabled)/test command.lua|866826471
-Scripts (disabled)/test commands.lua|895888810
-Scripts (disabled)/test draw_string_with_non_standard_coordinates.lua|1165700650
-Scripts (disabled)/test mouse wheel handler.lua|261276040
 Scripts (disabled)/test xml library LuaXML.lua|907867533
 Scripts (disabled)/test.xml|2015912251
 Scripts (disabled)/test_luasocket.lua|1673275739
-Scripts (disabled)/transponder_helper.lua|364779756
-Scripts (disabled)/visual_trim_system.lua|1564589955
-Scripts (disabled)/zzzz_SetMyButtonsAndAxis (will kill your assignments).lua|2544096333
 Scripts/CockpitNotes/CockpitNotes.lua|-1
 Scripts/CockpitNotes/changelog.txt|-1
 Scripts/CockpitNotes/notes/cockpit_notes.md|-1
@@ -236,13 +243,13 @@ Scripts/CockpitNotes/notes/ifr_navlog.md|-1
 Scripts/CockpitNotes/notes/metar_taf_scratchpad.md|-1
 Scripts/CockpitNotes/readme.txt|-1
 Scripts/CockpitNotes/skunkcrafts_updater.cfg|-1
-Scripts/ImGui_LuiGee_Demo.lua|114953373
+Scripts/ImGui_LuiGee_Demo.lua|398116479
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|3311403232
-mac_x64/FlyWithLua.xpl|3140799713
+lin_x64/FlyWithLua.xpl|3427310782
+mac_x64/FlyWithLua.xpl|2411334305
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|818651130
+win_x64/FlyWithLua.xpl|3491737275
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516
