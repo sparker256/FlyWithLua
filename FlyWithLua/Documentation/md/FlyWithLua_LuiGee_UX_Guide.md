@@ -10,7 +10,7 @@
 
 > **December 2026**  
 > **Author:** Steven L. Goldberg (`@slgoldberg`) and the Rogers  
-> **Target Release:** FlyWithLua 2.9.0+ (Built against [Dear ImGui](https://github.com/ocornut/imgui) 1.92.8 & ImGee Suite v1.7.0 / ImgWindow v2.7.0)  
+> **Target Release:** FlyWithLua 2.9.1+ (Built against [Dear ImGui](https://github.com/ocornut/imgui) 1.92.8 & ImGee Suite v1.7.2 / ImgWindow v2.7.2)  
 > **Visual Gallery & Live Browser Playground:** [slgoldberg.github.io/ImGee](https://slgoldberg.github.io/ImGee/) | [Live WASM Playground](https://slgoldberg.github.io/ImGee/playground/)
 
 ![LuiGee in Action: Turnkey DocumentViewer with 1.0x header toolbars, section-jump pulldown, opacity and theme controls, floated schematics, and GFM callouts](<../images/imgee/fig_doc_viewer.png =540 center>)
@@ -622,7 +622,7 @@ FlyWithLua integrates turnkey file selection and directory scanning widgets buil
 #### `changed, chosen_file = imgui.FilePickerCombo(label, current_file, directory, [extensions], [flags])`
 An inline toolbar dropdown that scans the target directory and lists matching files for fast switching.
 ```lua
-local changed, chosen_file = imgui.FilePickerCombo("##notes", current_note, "FlyWithLua/Scripts/CockpitNotes/notes/", ".md;.txt")
+local changed, chosen_file = imgui.FilePickerCombo("##notes", current_note, CURRENT_SCRIPT_DIRECTORY .. "notes/", ".md;.txt")
 if changed then
     current_note = chosen_file
     load_note_file(current_note)
@@ -642,7 +642,7 @@ is_dialog_open = still_open
 #### `confirmed, save_path, still_open = imgui.SaveFileDialog(title, is_open, [starting_dir], [default_filename], [extensions], [confirm_label])`
 A modal in-cockpit file saver with clickable **`Path:`** / **`/`** Go-to-Path jump, filename text input, automatic extension enforcement (if the user omits `.md`, the extension is automatically appended), overwrite confirmation, and an optional custom confirm button label (`confirm_label`, default `"Save"`).
 ```lua
-local confirmed, save_path, still_open = imgui.SaveFileDialog("Save Notes As", is_save_open, "FlyWithLua/Scripts/CockpitNotes/notes/", "cockpit_notes.md", ".md")
+local confirmed, save_path, still_open = imgui.SaveFileDialog("Save Notes As", is_save_open, CURRENT_SCRIPT_DIRECTORY .. "notes/", "cockpit_notes.md", ".md")
 if confirmed then
     save_note_file(save_path)
 end
@@ -1086,7 +1086,7 @@ Existing scripts using `float_wnd_create(...)` can also opt into modern Glass HU
 
 ---
 
-### 2. VR Cockpit Ergonomics (Automatic in `ImgWindow v2.7.0` & `ImGee v1.7.0`)
+### 2. VR Cockpit Ergonomics (Automatic in `ImgWindow v2.7+` & `ImGee v1.7+`)
 LuiGee windows, `DocWindow`, `CockpitNotes`, the built-in **Developer Console** (compact **Bar 1-Row** chrome), and the **Macros Browser** (**Bar Title** chrome) work out of the box in X-Plane 12 VR with zero extra Lua code:
 
 ![VR mode chrome: close button and monospace title preserved in the headset while Pop-Out is automatically hidden](<../images/imgee/fig_chrome_vr_mode.png =380 center>)
