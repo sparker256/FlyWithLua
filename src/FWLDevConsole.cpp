@@ -2407,15 +2407,14 @@ protected:
                             origBadgeLbl = "I";
                             origBadgeBg = ImVec4(0.278f, 0.333f, 0.412f, 1.0f); // #475569 Internals/
                         } else if (origin == flywithlua::ScriptOrigin::ManualRun) {
+                            origBadgeLbl = "M";
+                            origBadgeBg = ImVec4(0.059f, 0.463f, 0.431f, 1.0f); // #0F766E Run Manually
                             if (shortPath.rfind("Scripts (disabled)/", 0) == 0 ||
                                 shortPath.rfind("Scripts (disabled)\\", 0) == 0) {
-                                origBadgeLbl = "D";
-                                origBadgeBg = ImVec4(0.706f, 0.325f, 0.035f, 1.0f); // #B45309 Scripts (disabled)/
-                            } else {
-                                origBadgeLbl = "M";
-                                origBadgeBg = ImVec4(0.059f, 0.463f, 0.431f, 1.0f); // #0F766E Manual/External
-                                showExtraExternalPath = !shortPath.empty();
+                                origBadge2Lbl = "D";
+                                origBadge2Bg = ImVec4(0.706f, 0.325f, 0.035f, 1.0f); // #B45309 Scripts (disabled)/
                             }
+                            showExtraExternalPath = !shortPath.empty();
                         }
 
                         // Measure body Markdown cleanly using ImGee's adaptive wrap-width & unbreakable-token rules,
