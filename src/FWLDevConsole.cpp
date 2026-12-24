@@ -2033,6 +2033,7 @@ protected:
 
                 std::vector<const flywithlua::LoadedScriptSummary*> addonsSec, scriptsSec, manualSec, internalsSec;
                 size_t openWindowScriptCount = 0;
+                size_t runOnceDisabledCount = 0;
                 for (const auto& s : loadedAll) {
                     switch (s.origin) {
                         case flywithlua::ScriptOrigin::SubfolderAddon: addonsSec.push_back(&s); break;
@@ -2043,14 +2044,24 @@ protected:
                     if (s.origin != flywithlua::ScriptOrigin::Internal && s.visibleWindowCount > 0) {
                         ++openWindowScriptCount;
                     }
+                    if (s.persistentDisabled) {
+                        ++runOnceDisabledCount;
+                    }
                 }
                 const size_t userScriptCount = addonsSec.size() + scriptsSec.size() + manualSec.size();
                 const size_t skippedCount = skippedList.size();
+                const size_t normalActiveCount = (userScriptCount >= runOnceDisabledCount) ? (userScriptCount - runOnceDisabledCount) : 0;
 
                 char scBtnLabel[64];
-                if (skippedCount > 0) {
+                if (skippedCount > 0 && runOnceDisabledCount > 0) {
+                    std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu+%zu/-%zu)###ScriptsMenuBtn",
+                                  normalActiveCount, runOnceDisabledCount, skippedCount);
+                } else if (skippedCount > 0) {
                     std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu/-%zu)###ScriptsMenuBtn",
                                   userScriptCount, skippedCount);
+                } else if (runOnceDisabledCount > 0) {
+                    std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu+%zu)###ScriptsMenuBtn",
+                                  normalActiveCount, runOnceDisabledCount);
                 } else {
                     std::snprintf(scBtnLabel, sizeof(scBtnLabel), "Scripts (%zu)###ScriptsMenuBtn",
                                   userScriptCount);
@@ -2061,10 +2072,13 @@ protected:
                 if (openWindowScriptCount > 0) {
                     scTip << "  <badge=success>" << openWindowScriptCount << " window" << (openWindowScriptCount == 1 ? "" : "s") << " open</badge>";
                 }
+                if (runOnceDisabledCount > 0) {
+                    scTip << "  <badge=warning>" << runOnceDisabledCount << " run once</badge>";
+                }
                 if (skippedCount > 0) {
                     scTip << "  <badge=warning>" << skippedCount << " skipped</badge>";
                 }
-                scTip << "\n\nClick to inspect loaded scripts, **Open / Focus / Close** their windows, **Run** script commands, or check/uncheck scripts to batch **Apply & Reload** (or **Load** skipped scripts in-place).";
+                scTip << "\n\nClick to inspect loaded scripts, **Open / Focus / Close** their windows, **Run** script commands, or check/uncheck scripts to batch **Apply & Reload** (or **Run Once** on skipped scripts).";
                 const std::string scTipStr = scTip.str();
 
                 // Build concise single-line subtitle for each script (macro name or command description)
@@ -2134,10 +2148,11 @@ protected:
                 const float popW = std::min(maxAllowedW, kFixedScriptsPopW);
 
                 int scPushedCols = 0;
-                if (skippedCount > 0) {
+                if (skippedCount > 0 || runOnceDisabledCount > 0) {
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.46f, 0.36f, 0.10f, 0.58f));
                     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.58f, 0.45f, 0.13f, 0.78f));
-                    scPushedCols = 2;
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.64f, 0.50f, 0.16f, 0.86f));
+                    scPushedCols = 3;
                 }
 
                 // Pass nullptr for tooltip_md here so SetNextWindowSizeConstraints(popW) is consumed
@@ -2167,8 +2182,12 @@ protected:
                     ImGui::TextUnformatted("Loaded Scripts");
                     if (boldFont) ImGui::PopFont();
                     ImGui::SameLine();
-                    if (skippedCount > 0) {
+                    if (skippedCount > 0 && runOnceDisabledCount > 0) {
+                        ImGui::TextDisabled("(%zu active, %zu run once, %zu skipped)", normalActiveCount, runOnceDisabledCount, skippedCount);
+                    } else if (skippedCount > 0) {
                         ImGui::TextDisabled("(%zu active, %zu skipped)", userScriptCount, skippedCount);
+                    } else if (runOnceDisabledCount > 0) {
+                        ImGui::TextDisabled("(%zu active, %zu run once)", normalActiveCount, runOnceDisabledCount);
                     } else {
                         ImGui::TextDisabled("(%zu active)", userScriptCount);
                     }
@@ -2281,7 +2300,7 @@ protected:
                         }
                         if (s.persistentDisabled) {
                             addGap();
-                            st << "<color=#FBBF24><b>Running for this session only</b></color> *(still disabled across restarts in `fwl_prefs.ini`)*.";
+                            st << "<color=#FBBF24><b>Running for this session only</b></color> *(stays disabled on next reload or restart)*.";
                         }
 
                         if (s.macros.size() == 1) {
@@ -2775,8 +2794,11 @@ protected:
                                 if (allowCheckbox) {
                                     const float chkOverhead = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
                                                               ImGui::GetStyle().ItemInnerSpacing.x + 4.0f;
+                                    const float onceTagW = s.persistentDisabled
+                                                               ? (ImGui::Detail::CalcCapsuleWidth("ONCE", false) + 6.0f)
+                                                               : 0.0f;
                                     const float winTagW = (s.visibleWindowCount > 0) ? (ImGui::CalcTextSize("[WIN]").x + 6.0f) : 0.0f;
-                                    const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - chkOverhead - winTagW);
+                                    const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - chkOverhead - onceTagW - winTagW);
                                     const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
                                     const std::string chkLabel = shownName + "###ScChk";
 
@@ -2802,6 +2824,15 @@ protected:
                                         s.displayName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
                                         tipBody, pickRowTipCfg(s, enabled), enabled);
 
+                                    if (s.persistentDisabled) {
+                                        ImGui::SameLine(0.0f, 5.0f);
+                                        const ImVec4 onceBg(0.76f, 0.50f, 0.08f, 1.0f);
+                                        const ImVec4 onceFg(1.0f, 1.0f, 1.0f, 1.0f);
+                                        if (boldFont) pushMenuFont(boldFont);
+                                        ImGui::Badge("ONCE", onceBg, &onceFg);
+                                        if (boldFont) ImGui::PopFont();
+                                        ImGui::TimedTooltip::TextMD("**Running Once (This Session Only)**\n\nStays disabled on next reload or X-Plane restart.");
+                                    }
                                     if (s.visibleWindowCount > 0) {
                                         ImGui::SameLine(0.0f, 5.0f);
                                         ImGui::TextColored(ImVec4(0.45f, 0.90f, 0.58f, 1.0f), "[WIN]");
@@ -3125,7 +3156,7 @@ protected:
                                               nullptr, nullptr, nullptr,
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                                               nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
-                                              "Scripts currently skipped for this session or persistently disabled in `fwl_prefs.ini` (files on disk are untouched).");
+                                              "Scripts currently skipped for this session or kept disabled across restarts (files on disk are untouched).");
                             if (mSecSkippedOpen) {
                                 const float skipActColW = 216.0f + actRightBerth;
                                 if (ImGui::BeginTable("##SecSkippedRows", 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerH)) {
@@ -3161,10 +3192,10 @@ protected:
                                         const auto* skTipCfg = wantEnable ? &infoNoteTipCfg : &darkCardTipCfg;
                                         const std::string skBody =
                                             wantEnable
-                                                ? "**Not applied yet** -- click **Re-enable & Load** below to restore this script to `Scripts/` *(also clears `Remember` from `fwl_prefs.ini`; closing without applying discards this change)*."
+                                                ? "**Not applied yet** -- click **Re-enable & Load** below to restore this script to `Scripts/` *(clears saved disabled state; closing without applying discards this change)*."
                                                 : (sk.isPersistent
-                                                       ? "<color=#FBBF24><b>Disabled across restarts</b></color> *(saved in `fwl_prefs.ini`; file on disk is untouched)*.\n\nCheck the box to **re-enable permanently**, turn off **Remember** to switch back to session-only, or click **Run Once** to load for this session without clearing `fwl_prefs.ini`."
-                                                       : "<color=#FBBF24><b>Skipped</b></color> for this session *(file on disk is untouched)*.\n\nTurn on **Remember** to keep off across restarts, check the box to **re-enable**, or click **Run Once** to load immediately.");
+                                                       ? "<color=#FBBF24><b>Disabled across restarts</b></color> *(file on disk is untouched)*.\n\nCheck the box to **re-enable permanently**, slide <color=#FBBF24><b>Keep Off</b></color> off for session-only, or click **Run Once** to run for this session only."
+                                                       : "<color=#FBBF24><b>Skipped</b></color> for this session *(file on disk is untouched)*.\n\nSlide **Keep Off** on to stay disabled across restarts, check the box to **re-enable**, or click **Run Once** to load immediately.");
                                         renderInspectorCardTooltip(
                                             ImGui::GetItemID(),
                                             ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
@@ -3178,7 +3209,7 @@ protected:
                                         const float togH = std::floor(ImGui::GetFontSize() * 0.78f + 0.5f);
                                         const float togW = std::floor(togH * 1.90f + 0.5f);
                                         const float remTogW = togW + ImGui::GetStyle().ItemInnerSpacing.x +
-                                                              ImGui::CalcTextSize("Remember").x + 4.0f;
+                                                              ImGui::CalcTextSize("Keep Off").x + 4.0f;
                                         const float runOnceW = ImGui::CalcTextSize("Run Once").x + 12.0f;
                                         const float totalW = remTogW + 10.0f + runOnceW;
                                         const float colW = ImGui::GetContentRegionAvail().x;
@@ -3189,7 +3220,7 @@ protected:
                                         if (isPers) {
                                             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.78f, 0.34f, 1.0f));
                                         }
-                                        if (ImGui::ToggleButton("Remember##ScKeepOff", &isPers)) {
+                                        if (ImGui::ToggleButton("Keep Off##ScKeepOff", &isPers)) {
                                             flywithlua::SetSkippedScriptPersistent(sk.key, isPers);
                                         }
                                         if (isPers) {
@@ -3197,8 +3228,8 @@ protected:
                                         }
                                         ImGui::TimedTooltip::TextMD(
                                             isPers
-                                                ? "**Saved in `DisabledScripts` (`fwl_prefs.ini`)** -- stays disabled across X-Plane restarts.\n\nToggle **OFF** to switch back to session-only skip *(applies immediately)*."
-                                                : "Toggle **ON** to save in `DisabledScripts` (`fwl_prefs.ini`) so this script stays off across X-Plane restarts *(applies immediately; file on disk is untouched)*.");
+                                                ? "**Keep Off (Across Restarts)**\n\nStays disabled across X-Plane restarts *(file on disk is untouched)*.\n\nSlide **OFF** to switch back to session-only skip *(applies immediately)*."
+                                                : "**Keep Off (Across Restarts)**\n\nSlide **ON** to keep this script disabled across X-Plane restarts *(applies immediately; file on disk is untouched)*.");
 
                                         ImGui::SameLine(0.0f, 10.0f);
                                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
@@ -3210,7 +3241,7 @@ protected:
                                         ImGui::PopStyleColor(2);
                                         ImGui::TimedTooltip::TextMD(
                                             sk.isPersistent
-                                                ? "**Run Once (This Session Only)**\n\nLoads this script in-place (and opens its window if it has one) under **Run Manually** -- **keeps** `Remember` intact in `fwl_prefs.ini` so it remains disabled on next reload or restart."
+                                                ? "**Run Once (This Session Only)**\n\nLoads this script in-place (and opens its window if it has one) under **Run Manually** with an **ONCE** badge -- stays disabled on next reload or restart."
                                                 : "**Run Once**\n\nLoads this script immediately in-place (and opens its window if it has one) without reloading other running scripts.");
                                         ImGui::PopStyleVar();
                                         ImGui::PopID();
@@ -3251,7 +3282,7 @@ protected:
                                                ? "Not applied yet -- click Apply below, or closing will discard changes."
                                                : "Not applied yet -- click Re-enable & Load below, or closing will discard changes.");
                         if (needsReload) {
-                            const char* remLabel = "Remember across restarts";
+                            const char* remLabel = "Keep off across restarts";
                             const float remW = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
                                                ImGui::GetStyle().ItemInnerSpacing.x +
                                                ImGui::CalcTextSize(remLabel).x + 2.0f;
@@ -3259,9 +3290,9 @@ protected:
                             if (availRemW > remW + rightInset) {
                                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (availRemW - remW - rightInset));
                             }
-                            ImGui::MouseWheelCheckbox("Remember across restarts##ScPersistSkip", &mPersistPendingSkips, ImGuiMouseCursor_Hand);
+                            ImGui::MouseWheelCheckbox("Keep off across restarts##ScPersistSkip", &mPersistPendingSkips, ImGuiMouseCursor_Hand);
                             ImGui::TimedTooltip::TextMD(
-                                "**Save Disabled State to `fwl_prefs.ini`**\n\nWhen checked, clicking **Apply, Save & Reload** records unchecked scripts in `DisabledScripts` so they stay disabled across X-Plane restarts *(files on disk are untouched)*.");
+                                "**Keep Off Across Restarts**\n\nWhen checked, clicking **Apply, Save & Reload** saves your disabled choices in preferences so unchecked scripts stay off across X-Plane restarts *(files on disk are untouched)*.");
                         }
 
                         char applyLbl[96];
@@ -3324,9 +3355,9 @@ protected:
                         ImGui::TimedTooltip::TextMD(
                             needsReload
                                 ? (mPersistPendingSkips
-                                       ? "**Apply, Save & Reload**\n\nDisables unchecked scripts across X-Plane restarts *(saved to `fwl_prefs.ini`; files on disk are untouched)* and runs one clean **Reload Scripts**."
+                                       ? "**Apply, Save & Reload**\n\nDisables unchecked scripts across X-Plane restarts *(files on disk are untouched)* and runs one clean **Reload Scripts**."
                                        : "**Apply & Reload (Session Only)**\n\nSkips unchecked scripts for this session *(files on disk are untouched)* and runs one clean **Reload Scripts**.")
-                                : "**Re-enable & Load**\n\nRestores checked scripts back into `Scripts/` (clearing any saved `DisabledScripts` entries in `fwl_prefs.ini`) and loads them directly in-place without reloading other running scripts.");
+                                : "**Re-enable & Load**\n\nRestores checked scripts back into `Scripts/` (clearing any saved disabled state) and loads them directly in-place without reloading other running scripts.");
                     }
 
                     if (bodyFont) ImGui::PopFont();
