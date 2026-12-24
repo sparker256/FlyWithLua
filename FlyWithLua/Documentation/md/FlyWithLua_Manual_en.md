@@ -7,8 +7,8 @@
 
 <img src="../images/manual/FlyWithLua_logo.jpg" align="right" width="270" alt="FlyWithLua Logo" nocaption />
 
-**Version:** FlyWithLua NG+ v2.9.0 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
-**Updated:** December 10, 2026  
+**Version:** FlyWithLua NG+ v2.9.1 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
+**Updated:** December 23, 2026  
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
 **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**
@@ -347,18 +347,19 @@ A string containing the directory separator of the current OS.
 #### 2.1.22 `SYSTEM_DIRECTORY`
 The complete OS-specific path to the X-Plane root directory with trailing slash.
 
-#### 2.1.23 `SCRIPT_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
-`SCRIPT_DIRECTORY` holds the complete OS-specific path to the script's directory, ending with a directory separator. For example, to write a file named `my_info.txt` into the script's folder (instead of X-Plane's main directory), use:
+#### 2.1.23 `SCRIPT_DIRECTORY, SCRIPTS_DIRECTORY, SCRIPTS_DISABLED_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
+`SCRIPT_DIRECTORY` (and its plural alias `SCRIPTS_DIRECTORY`, added in v2.9.1) holds the complete OS-specific path to the script's directory, ending with a directory separator. For example, to write a file named `my_info.txt` into the script's folder (instead of X-Plane's main directory), use:
 
 `infofile = io.open(SCRIPT_DIRECTORY .. "my_info.txt", "w")`
 
-Starting with version 2.9.0 (1-level script subfolders inside `Scripts/`), three companion globals are also predefined:
+Starting with version 2.9.0 / 2.9.1 (1-level script subfolders and launcher stubs), four companion globals are also predefined:
 
 - `ROOT_SCRIPT_DIRECTORY` -- Always points to the root `Resources/plugins/FlyWithLua/Scripts/` folder (with trailing separator).
-- `CURRENT_SCRIPT_DIRECTORY` -- Always points to the directory containing the currently loading script (either `Scripts/` or `Scripts/<Subfolder>/`).
-- `SCRIPT_SUBDIRECTORY` -- The 1-level subfolder name (e.g. `"MyAddon"`), or `""` for scripts directly in `Scripts/`.
+- `SCRIPTS_DISABLED_DIRECTORY` *(v2.9.1+)* -- Always points to `Resources/plugins/FlyWithLua/Scripts (disabled)/` (with trailing separator).
+- `CURRENT_SCRIPT_DIRECTORY` -- Always points to the directory containing the currently loading script (either `Scripts/`, `Scripts/<Subfolder>/`, or `Scripts (disabled)/<Subfolder>/` when loaded via `run_script()`).
+- `SCRIPT_SUBDIRECTORY` -- The 1-level subfolder name (e.g. `"MyAddon/"`), or `""` for root-level scripts.
 
-When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` is automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
+When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` and `SCRIPTS_DIRECTORY` are automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `SCRIPTS_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
 
 #### 2.1.24 `INTERNALS_DIRECTORY`
 The complete OS-specific path to the FlyWithLua Internals directory with trailing slash.
@@ -839,7 +840,9 @@ This is the recommended way to run standalone or disabled scripts interactively 
    - `quiet = false` -- Set `true` to suppress Developer Console output while keeping normal `Log.txt` logging.
    - `log = true` -- Writes `FlyWithLua Info: run_script() ...` entries to X-Plane's `Log.txt` (default `true`).
 
-Returns `true` if the script ran cleanly, or `false, reason` (`"already loaded"`, `"file not found"`, or the Lua error string). Even when `force = true` or raw `dofile()` is used, `add_macro()`, `add_ATC_macro()`, and `create_command()` update matching names in place to avoid duplicate menu items or double-fired command callbacks.
+Returns `true` if the script ran cleanly, or `false, reason` (`"already loaded"`, `"file not found"`, `"recursive run_script() call detected"`, or the Lua error string). Even when `force = true` or raw `dofile()` is used, `add_macro()`, `add_ATC_macro()`, and `create_command()` update matching names in place to avoid duplicate menu items or double-fired command callbacks.
+
+When called from a lightweight launcher stub in `Scripts/` (for example `local ok, err = run_script(SCRIPTS_DISABLED_DIRECTORY .. "CockpitNotes/CockpitNotes.lua")`), `run_script()` automatically scopes `CURRENT_SCRIPT_DIRECTORY` / `SCRIPT_DIRECTORY` to the target subfolder, attributes registered macros, commands, and windows cleanly to the stub, and promotes subfolder-targeted stubs into the Developer Console's **Subfolder Addons** section.
 
 ```lua
 -- Run a demo script once per session (relative to FlyWithLua/)
@@ -994,35 +997,39 @@ local my_wnd = create_luigee_window({
     -- Defaults used here: chrome = "panel", resizable = true,
     -- theme = "Charcoal", glass = true, scale_on_zoom = true, persist = true
     on_build = function(wnd)
-        imgui.TextUnformatted("Hello from a managed LuiGee window!")
-        if imgui.Button("Toggle Landing Lights") then
+        imgui.MD.Text("**Hello** from a managed **LuiGee** window!")
+        if imgui.ButtonLink("Toggle Landing Lights") then
             command_once("sim/lights/landing_lights_toggle")
         end
+        imgui.TimedTooltip.TextMD("**Landing Lights**\n\nClick to toggle the aircraft landing lights.")
     end,
 })
 ```
 
-#### 4.1.1 LuiGee Flight-Deck UX Controls (In a Nutshell)
-Managed window chrome is only the starting point. Stock ImGui widgets (plain drag-only sliders, instant-pop tooltips, static arrow cursors) can feel stiff in a flight simulator, so LuiGee includes a full suite of cockpit-grade controls on top of standard `imgui.*`. Because that widget library continues to evolve, the complete function-by-function enumeration lives in the dedicated [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(clicking that link inside X-Plane opens the interactive LuiGee UX Guide window directly, with 1-click Copy buttons on every recipe)*. In a nutshell, LuiGee gives scripts:
+#### 4.1.1 LuiGee Extended Controls (In a Nutshell)
+Managed window chrome is only the starting point. Stock ImGui widgets (drag-only sliders, instant-pop tooltips, static arrow cursors, oversized checkboxes) can feel stiff and dated, so LuiGee includes a full suite of responsive controls built on ImGee. Rather than repeating every signature here, the complete widget reference lives in the dedicated [LuiGee UX Guide](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) *(clicking that link inside X-Plane opens the interactive guide directly, with 1-click Copy buttons on every recipe)*.
 
-- **Mouse-wheel "chasers" & resettable controls:** Attach smooth scroll-wheel stepping (plus 1-click reset/undo and automatic VR wand gliding) to sliders, combos, and dials (`imgui.MouseWheelSliderFloat`, `imgui.MouseWheelSliderInt`, `imgui.MouseWheelCombo`, `imgui.PercentSliderWithReset`, `imgui.SelectPulldown`, rotary `imgui.Knob`).
-- **Hover-delayed tooltips (`imgui.TimedTooltip`):** Calm, anti-distraction delayed tooltip cards (plain text or rich Markdown) instead of jarring instant-pop stock tooltips.
-- **Active cursor affordances (`Hand`, `ResizeEW`, `ResizeNS`):** Controls signal clickability and scrollability (`imgui.ButtonLink`, `imgui.CheckboxLink`, `imgui.TextLink`), with an opt-out toggle in window chrome.
-- **Tactile switches, FontAwesome & vector icons, and file dialogs:** Animated `imgui.ToggleButton` switches, all **996 FontAwesome 5 Solid icons** automatically merged into every font (`imgui.FA.PLANE`, `imgui.FA.COG`, `imgui.fa("plane-departure")`) alongside resolution-independent vector icons (`imgui.Icon`, `imgui.IconButton`, `imgui.ButtonIcon`), `imgui.CopyButton` / `imgui.CopyLastItemButton`, and modal `imgui.OpenFileDialog` / `imgui.SaveFileDialog` (with custom confirm button labels and Finder-style **`/`** or clickable **`Path:`** Go-to-Path).
-- **In-sim documentation windows (`imgui.DocWindow` / `imgui.DocumentViewer`):** Embed searchable, zoomable Markdown manuals with a TOC sidebar and companion PDF support in a few lines of Lua.
+| Category | What LuiGee Adds Over Stock ImGui | Key Calls |
+| :--- | :--- | :--- |
+| **Wheel & Resettable Controls** | Smooth mouse-wheel stepping, VR thumbstick support, and 1-click reset/undo | `imgui.MouseWheelSliderFloat`, `imgui.MouseWheelSliderInt`, `imgui.SliderWithReset`, `imgui.PercentSliderWithReset`, `imgui.Knob` |
+| **Menus & Pulldowns** | Directional pulldowns and menu strips with scroll-wheel navigation and "Lens UI" tooltips | `imgui.SelectPulldown`, `imgui.MouseWheelCombo`, `imgui.BeginMenuStrip` / `imgui.BeginStripMenu` |
+| **Active-Cursor Clickables** | Drop-in controls with `Hand` cursor feedback and compact proportional checkboxes | `imgui.ButtonLink`, `imgui.CheckboxLink`, `imgui.MouseWheelCheckbox`, `imgui.TextLink`, `imgui.ToggleButton` |
+| **Calm Delayed Tooltips** | Anti-distraction hover-delayed cards (plain or Markdown) with click-to-toggle labels for VR | `imgui.TimedTooltip.TextMD`, `imgui.TimedTooltip.Text` |
+| **Icons, Copy & File Dialogs** | All 996 FontAwesome 5 Solid icons, vector icons, clipboard buttons, and non-blocking file browsers | `imgui.FA.*`, `imgui.Icon`, `imgui.CopyButton`, `imgui.OpenFileDialog`, `imgui.SaveFileDialog` |
+| **In-Sim Documentation** | Searchable, zoomable Markdown manuals with a TOC sidebar and companion PDF support | `imgui.DocWindow`, `imgui.DocumentViewer` |
 
 For the full options table, handle methods (`wnd:show()`, `wnd:get_pref()`, etc.), `"widget"` examples, and every extended widget API, click [FlyWithLua_LuiGee_UX_Guide.pdf](../Guides/FlyWithLua_LuiGee_UX_Guide.pdf) or open `Plugins > FlyWithLua > LuiGee UX Guide`.
 
 ### 4.2 Building Immediate-Mode UIs, Styled Text & Markdown
 Whether you create a managed **LuiGee window** (`create_luigee_window({ on_build = ... })`) or a bare **DIY ImGui window** (`float_wnd_create(..., true)` + `float_wnd_set_imgui_builder(...)`), you build the contents inside your builder callback the exact same way using **immediate-mode ImGui**:
 
-- **Your Lua variables hold the state:** ImGui widgets do not store checkbox/slider/text values inside widget objects. Keep your state in ordinary Lua `local` variables (or DataRefs), pass the current value into each `imgui.*` widget every frame, and update your variable whenever the widget returns `changed == true`.
-- **Mix standard ImGui widgets with LuiGee cockpit controls freely:** Use standard `imgui.*` calls for layout and basic controls (`imgui.TextUnformatted`, `imgui.Button`, `imgui.Checkbox`, `imgui.SliderFloat`, `imgui.SliderInt`, `imgui.InputText`, `imgui.BeginCombo`, `imgui.BeginTable`, `imgui.SameLine`, `imgui.Separator`, `imgui.TreeNode`, `imgui.Image`) right alongside LuiGee's extended controls (`imgui.ToggleButton`, `imgui.Knob`, `imgui.SelectPulldown`, `imgui.TimedTooltip`, `imgui.ButtonLink`, `imgui.FilePickerCombo`, etc.).
+- **Your Lua variables hold the state:** ImGui widgets do not store checkbox, slider, or text values inside widget objects. Keep your state in ordinary Lua `local` variables (or DataRefs), pass the current value into each `imgui.*` widget every frame, and update your variable whenever the widget returns `changed == true`.
+- **Use standard ImGui for layout and LuiGee for interactive controls:** Use standard `imgui.*` calls for layout and structure -- such as `imgui.SameLine`, `imgui.Separator`, `imgui.BeginTable`, `imgui.TreeNode`, `imgui.InputText`, and `imgui.Image` -- and prefer LuiGee's interactive counterparts (`imgui.ButtonLink`, `imgui.MouseWheelSliderInt`, `imgui.MouseWheelCheckbox`, `imgui.ToggleButton`, `imgui.SelectPulldown`, `imgui.TimedTooltip.TextMD`) so your UI gets active cursors, mouse-wheel adjustment, and calm delayed tooltips automatically.
 
 ```lua
 -- Immediate-mode state lives in ordinary Lua variables outside on_build:
-local armed   = false
-local heading = 270
+local armed    = false
+local heading  = 270
 local callsign = "N172SP"
 
 local wnd = create_luigee_window({
@@ -1030,11 +1037,18 @@ local wnd = create_luigee_window({
     on_build = function()
         local changed
         changed, armed = imgui.ToggleButton("Autopilot Master", armed)
-        changed, heading = imgui.SliderInt("Heading", heading, 1, 360, "%d")
+        imgui.TimedTooltip.TextMD("**Autopilot Master**\n\nClick to arm or disarm the autopilot.")
+
+        -- Drag or roll the mouse wheel (or VR thumbstick) directly over the slider:
+        changed, heading = imgui.MouseWheelSliderInt("Heading", heading, 1, 360, "%d deg")
+        imgui.TimedTooltip.TextMD("**Selected Heading**\n\nDrag or roll the mouse wheel to dial `1`-`360` deg.")
+
         changed, callsign = imgui.InputText("Callsign", callsign, 32)
-        if imgui.Button("Sync Heading") then
+
+        if imgui.ButtonLink("Sync Heading") then
             command_once("sim/autopilot/heading_sync")
         end
+        imgui.TimedTooltip.TextMD("Snap the heading bug to the aircraft's current magnetic heading.")
     end,
 })
 ```
@@ -1080,11 +1094,14 @@ Bundled names include `"Roboto-Light"`, `"Roboto-Regular"`, `"Roboto-Medium"`, `
 ### 4.4 Native ImGui Floating Windows (`float_wnd_create`, DIY)
 If you prefer to build and control your own window chrome, layout, zoom, theming, and preference saving by hand instead of using `create_luigee_window()`, the lower-level `float_wnd_*` API creates a bare native X-Plane + ImGui host window (`ImgWindow`). Inside its builder callback you still have full access to every `imgui.*` widget, LuiGee extended widget, Markdown/StyledText helper, and named font described in Sections 4.2-4.3.
 
+> [!NOTE]
+> **Shared Floating Window API:** All lifecycle, visibility, geometry, positioning, pop-out, and VR functions in Sections **4.4.1-4.4.3** work identically for both modern ImGui windows (`use_imgui = true`) and legacy plain OpenGL floating windows (`use_imgui = false`, see **Appendix D** for plain-window `ondraw`/`onclick` callbacks).
+
 > [!TIP]
 > **Programmatic Zoom, Themes, Glass & Pop-Out:** Managed `create_luigee_window()` handles expose direct methods for zoom (`wnd:set_zoom()` / `wnd:get_zoom()`), `[Fit]` (`wnd:fit()`), themes (`wnd:set_theme()`), glass/opacity (`wnd:set_glass()` / `wnd:set_opacity()`), pop-out (`wnd:pop_out()` / `wnd:pop_in()`), and saved prefs (`wnd:get_pref()` / `wnd:set_pref()`). With raw `float_wnd_create(..., true)`, you drive positioning modes (`float_wnd_set_positioning_mode`), geometry (`float_wnd_set_geometry`), glass (`float_wnd_set_glass`), drag regions (`float_wnd_set_drag_area`), and ImGui font scaling (`imgui.SetWindowFontScale`) yourself.
 
 #### 4.4.1 `wnd = float_wnd_create( width, height, decoration, use_imgui )`
-Creates a floating window sized in **boxels** (X-Plane's UI-scaled pixels: 1 boxel = 1 pixel at 100% UI scale, 1.5 pixels at 150%, etc.) and returns its window handle. Pass `use_imgui = true` for a modern ImGui window (Panel Graphics on X-Plane 12.4.4+, OpenGL fallback on older sims).
+Creates a floating window sized in **boxels** (X-Plane's UI-scaled pixels: 1 boxel = 1 pixel at 100% UI scale, 1.5 pixels at 150%, etc.) and returns its window handle. Pass `use_imgui = true` for a modern ImGui window (Panel Graphics on X-Plane 12.4.4+, OpenGL fallback on older sims), or `false` for a legacy plain OpenGL window (Appendix D).
 
 The `decoration` integer selects the X-Plane window frame:
 - **0 (`xplm_WindowDecorationNone`):** No frame and no automatic click interception (click-through).
@@ -1094,19 +1111,30 @@ The `decoration` integer selects the X-Plane window frame:
 
 #### 4.4.2 Callbacks & Lifecycle
 - **`float_wnd_set_imgui_builder( wnd, fn_or_name )`:** Registers the per-frame Lua builder function (passed either as a Lua function reference or a global function name string). Called every frame while the window is visible with `(wnd, x, y)` -- where `wnd` is the window handle (useful when sharing one builder across multiple windows) and `x, y` are the window's bottom-left screen coordinates (normally ignored for ImGui code, which uses its own window-local coordinates).
-- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a cleanup callback invoked when the user closes the window (`function(wnd)`). Do not call `imgui.*` functions or use `wnd` after close -- the underlying window is already destroyed.
-- **`float_wnd_destroy( wnd )`:** Programmatically destroys a floating window.
+- **`float_wnd_set_onclose( wnd, fn_or_name )`:** Registers a close/cleanup callback (`function(wnd)`). Fires when the window is destroyed, **and** whenever a visibility-managed window (`float_wnd_set_visible()`) is closed via its native `[X]` button or hidden from visible state (keeping the window handle alive for later `float_wnd_set_visible(wnd, true)` calls). Do not call `imgui.*` functions or create new windows inside `on_close`.
+- **`float_wnd_destroy( wnd )`:** Programmatically destroys a floating window (including visibility-managed windows).
 - **`float_wnd_set_title( wnd, "Title" )`:** Sets the X-Plane / OS window title bar text.
-- **`float_wnd_set_visible( wnd, visible )` / `visible = float_wnd_get_visible( wnd )`:** Shows, hides, or queries window visibility without destroying the window.
+- **`float_wnd_set_visible( wnd, visible )` / `visible = float_wnd_get_visible( wnd )`:** Shows, hides, or queries window visibility without destroying the window (`visible` accepts `true`/`false` or `1`/`0`). Once a script calls `float_wnd_set_visible()` on a window, FlyWithLua marks that window as visibility-managed in both 2D and VR: subsequent hides -- including clicking the window's native `[X]` button -- simply hide the window so later `float_wnd_set_visible(wnd, true)` calls always restore it until `float_wnd_destroy(wnd)` or script reload. (Windows that never call `float_wnd_set_visible()` keep legacy click-`[X]`-to-destroy behavior.)
 
 #### 4.4.3 Geometry, Positioning, Pop-Out & VR
 - **`float_wnd_set_position( wnd, x, y )`:** Sets the window's bottom-left position in boxels.
 - **`w, h = float_wnd_get_dimensions( wnd )`:** Returns the current window width and height in boxels.
-- **`l, t, r, b = float_wnd_get_geometry( wnd )` / `float_wnd_set_geometry( wnd, l, t, r, b )`:** Reads or sets the full window rectangle (handles in-sim boxels, popped-out OS pixels, and VR width/height automatically).
+- **`l, t, r, b = float_wnd_get_geometry( wnd )` / `w, h = float_wnd_get_geometry( wnd )`:** Reads the current window geometry -- returns `(left, top, right, bottom)` in global desktop boxels for in-sim floating windows, `(left, top, right, bottom)` in OS screen pixels for popped-out windows (`XPLMGetWindowGeometryOS`), or `(width, height)` in boxels for VR windows (`XPLMGetWindowGeometryVR`).
+- **`float_wnd_set_geometry( wnd, l, t, r, b )` / `float_wnd_set_geometry( wnd, vr_w, vr_h )`:** Sets the window rectangle for in-sim floating windows (global boxels) or popped-out OS windows (OS pixels), or sets the VR window size with 2 arguments `(vr_w, vr_h)` when in VR.
 - **`float_wnd_set_resizing_limits( wnd, min_w, min_h, max_w, max_h )`:** Constrains interactive resizing bounds.
-- **`float_wnd_set_positioning_mode( wnd, mode [, monitor_idx] )`:** Switches window positioning mode programmatically -- e.g. `0` (free in-sim), `4` (`xplm_WindowPopOut` to pop out to an OS window), `5` (`xplm_WindowVR`), or `6` (`xplm_WindowCenterOnMonitor`).
-- **`float_wnd_set_gravity( wnd, left, top, right, bottom )`:** Controls how the window anchors when the X-Plane monitor resizes.
-- **`float_wnd_is_popped( wnd )`, `float_wnd_is_vr( wnd )`, `float_wnd_is_front( wnd )`, `float_wnd_bring_to_front( wnd )`, `float_wnd_get_xplm_handle( wnd )`:** Query current window mode/focus state, raise to front, or obtain the raw `XPLMWindowID`.
+- **`float_wnd_set_positioning_mode( wnd, mode [, monitor_idx] )`:** Switches window positioning mode programmatically (`monitor_idx` defaults to `-1` for the current/primary monitor):
+
+| Constant | Value | Behavior |
+| :--- | :---: | :--- |
+| `xplm_WindowPositionFree` | `0` | Free-floating in-sim window |
+| `xplm_WindowCenterOnMonitor` | `1` | Centered on the specified monitor |
+| `xplm_WindowFullScreenOnMonitor` | `2` | Full screen on the specified monitor |
+| `xplm_WindowFullScreenOnAllMonitors` | `3` | Full screen across all X-Plane monitors |
+| `xplm_WindowPopOut` | `4` | Popped out into a native OS window |
+| `xplm_WindowVR` | `5` | Floating inside VR |
+
+- **`float_wnd_set_gravity( wnd, left, top, right, bottom )`:** Controls how the window anchors when the X-Plane monitor resizes (`0` = left/bottom, `0.5` = centered, `1` = right/top; default `0, 1, 0, 1` pins top-left at fixed size).
+- **`float_wnd_is_popped( wnd )`, `float_wnd_is_vr( wnd )`, `float_wnd_is_front( wnd )`, `float_wnd_bring_to_front( wnd )`, `float_wnd_get_xplm_handle( wnd )`:** Query current window mode/focus state, raise to front, or obtain the raw `XPLMWindowID` (for FFI interop).
 
 #### 4.4.4 Custom Chrome, Glass, Cursors, Scrolling & Images
 - **`float_wnd_set_glass( wnd, enabled [, opacity [, saturation]] )`:** Enables or disables translucent HUD glass backdrop on a DIY window.
@@ -1125,9 +1153,10 @@ float_wnd_set_resizing_limits(diy_wnd, 240, 120, 800, 600)
 local clicks = 0
 float_wnd_set_imgui_builder(diy_wnd, function(wnd)
     imgui.Markdown.Text("**DIY ImGui Window** -- clicks: `" .. clicks .. "`")
-    if imgui.Button("Click Me") then
+    if imgui.ButtonLink("Click Me") then
         clicks = clicks + 1
     end
+    imgui.TimedTooltip.TextMD("Click to increment the counter.")
 end)
 ```
 See `imgui_hello_world.lua` in `Scripts (disabled)/` for a complete runnable script.
@@ -1219,6 +1248,26 @@ Queries the live hardware modifier keys at any time (inside flight loops, comman
 #### 5.6.2 `status = XPLMGetProLicenseStatus()`
 Returns `xplm_ProLicense_Unknown` (0), `xplm_ProLicense_NotLicensed` (1), or `xplm_ProLicense_Licensed` (2) on X-Plane 12.4.4+ (returns `xplm_ProLicense_Unknown` on older X-Plane builds).
 
+---
+
+### 5.7 Display, Screen & Multi-Monitor Queries (`XPLMDisplay`)
+These standard XPLM SDK display functions work on both X-Plane 11 and X-Plane 12 and are useful for positioning floating windows, popped-out OS windows, and multi-monitor layouts.
+
+#### 5.7.1 `x, y = XPLMGetMouseLocationGlobal()`
+Returns the current mouse position in global desktop **boxels** (multi-monitor aware, covering secondary monitors and popped-out windows). Use this instead of the legacy main-window-only mouse coordinates when working with modern floating windows.
+
+#### 5.7.2 `width, height = XPLMGetScreenSize()`
+Returns the width and height of the main X-Plane viewport in pixels.
+
+#### 5.7.3 `left, top, right, bottom = XPLMGetScreenBoundsGlobal()`
+Returns the bounding rectangle of X-Plane's global virtual desktop in **boxels** across all full-screen X-Plane displays (popped-out OS windows are not included). On multi-monitor setups, the origin `(left, bottom)` is not guaranteed to be `(0, 0)`.
+
+#### 5.7.4 `monitors = XPLMGetAllMonitorBoundsOS()`
+Returns a 1-based Lua array of tables describing every OS monitor's bounds in **operating-system pixels** (including monitors that do not currently host an X-Plane window). Each entry contains `MonitorIndex`, `inLeft`, `inTop`, `inRight`, and `inBottom` (e.g., `monitors[1].inLeft`, `monitors[1].inTop`). Monitor indices match `XPLMGetAllMonitorBoundsGlobal()`.
+
+#### 5.7.5 `monitors = XPLMGetAllMonitorBoundsGlobal()`
+Returns a 1-based Lua array of tables describing each full-screen X-Plane monitor's bounds in **boxels** within X-Plane's global desktop space (monitors without a full-screen X-Plane display are omitted). Each entry contains `MonitorIndex`, `inLeft`, `inTop`, `inRight`, and `inBottom`.
+
 <!-- pagebreak -->
 
 ## 6. Fmod sound
@@ -1239,16 +1288,30 @@ This function loads a sound file into the sound system table and gives back the 
 tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
 ```
 <!-- vspace-ui: 8 -->
+#### 6.1.2 `set_fmod_sound_gain( table position, gain )` *(v2.9.1+)*
+1. *table position* = The index value returned by `load_fmod_sound()`.
+2. *gain* = Linear playback volume multiplier (`0.0` = silent, `1.0` = default unity gain, values `> 1.0` amplify; negative values are clamped to `0.0`).
+
+Sets the per-sound gain for an individual FMOD sound without modifying the shared channel-group volume dataref (so other sounds playing on the same bus are unaffected). The gain is applied automatically on every subsequent `play_sound_on_*_bus()` call for that sound, and if the sound is currently playing on its active FMOD channel, its live volume is updated immediately.
+<!-- vspace-ui: 8 -->
+```lua
+tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
+set_fmod_sound_gain(tenft_wav, 0.35)
+play_sound_on_ui_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
 ### 6.2 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.2.1 `play_sound_on_com1_bus(table position )`
+#### 6.2.1 `play_sound_on_com1_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override for this play call. If omitted, uses the sound's stored `set_fmod_sound_gain()` level (default `1.0`).
 
 This function plays a sound file on com1 bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
 ```lua
 play_sound_on_com1_bus(tenft_wav)
+play_sound_on_com1_bus(tenft_wav, 0.5) -- optional per-play gain override
 ```
 <!-- vspace-ui: 8 -->
 ### 6.3 Stopping sounds
@@ -1257,7 +1320,7 @@ play_sound_on_com1_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on com1 bus.
 
 ### 6.4 Fmod Com1 Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.4.1 `"FlyWithLua_Com1ChannelGroup/Volume"`
 
@@ -1269,8 +1332,9 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua Com1 channel gro
 ### 6.6 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.6.1 `play_sound_on_interior_bus(table position )`
+#### 6.6.1 `play_sound_on_interior_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on interior bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -1284,7 +1348,7 @@ play_sound_on_interior_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on interior bus.
 
 ### 6.8 Fmod Interior Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.8.1 `"FlyWithLua_InteriorChannelGroup/Volume"`
 
@@ -1296,8 +1360,9 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua channel group so
 ### 6.10 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.10.1 `play_sound_on_ui_bus(table position )`
+#### 6.10.1 `play_sound_on_ui_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on ui bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -1310,21 +1375,22 @@ play_sound_on_ui_bus(tenft_wav)
 #### 6.11.1 `stop_sound_on_ui_bus()`
 This function stops the playing of FlyWithLua Fmod sound on ui bus.
 
-### 6.12 Fmod Ui Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua ui channel group volume. It is a float and can be negitive to make the sound lower.
+### 6.12 Fmod UI Bus Volume Dataref
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua UI channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
-#### 6.12.1 `"FlyWithLua_UiChannelGroup/Volume"`
+#### 6.12.1 `"FlyWithLua_UIChannelGroup/Volume"`
 
-### 6.13 Fmod Ui Bus Mute Dataref
-This the dataref that FlyWithLua creates to mute the FlyWithLua channel group sound. It is a bool with true being muted and false for the sound to be heard.
+### 6.13 Fmod UI Bus Mute Dataref
+This is the dataref that FlyWithLua creates to mute the FlyWithLua UI channel group sound. It is a bool with true being muted and false for the sound to be heard.
 
-#### 6.13.1 `"FlyWithLua_UiChannelGroup/Mute"`
+#### 6.13.1 `"FlyWithLua_UIChannelGroup/Mute"`
 
 ### 6.14 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.14.1 `play_sound_on_master_bus(table position )`
+#### 6.14.1 `play_sound_on_master_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on master bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -1338,7 +1404,7 @@ play_sound_on_master_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on master bus.
 
 ### 6.16 Fmod Master Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.16.1 `"FlyWithLua_MasterChannelGroup/Volume"`
 
@@ -2590,8 +2656,9 @@ Starting with version 2.9.0, FlyWithLua ships with a native **Developer Console*
 
 - **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), `print()` output, and direct `console_print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines. Scripts can also open or query the console programmatically with `open_console_window()`, `close_console_window()`, and `is_console_window_open()` (Sections 2.2.36-2.2.37).
 - **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `obj:method` via metatable `__index`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
-- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine) and return quarantined scripts with one click directly from the console's Quarantine menu.
-- **Run File Browser (`Run File`):** Open an in-cockpit modal Lua file browser (with 1-click folder presets for `Scripts (disabled)/`, the FlyWithLua folder, and the X-Plane root folder, plus a **`/`** shortcut or clickable **`Path:`** bar to jump straight to any OS path) to pick and execute any `.lua` or `.fwl` script safely via `run_script()` (Section 2.2.55) -- preventing accidental double-loads of already-running scripts and reporting any registered macros or commands right in the console. Works cleanly in both 2D and VR.
+- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine), inspect quarantined scripts and subfolder add-ons (badged `[S]` or `[A]`), and return all quarantined items back to `Scripts/` with an immediate reload in one click directly from the console's Quarantine menu.
+- **Run File Browser (`Run File`):** Open an in-cockpit modal Lua file browser (with 1-click folder presets for `Scripts (disabled)/`, `Scripts/`, the FlyWithLua folder, and the X-Plane root folder, plus a **`/`** shortcut or clickable **`Path:`** bar to jump straight to any OS path) to pick and execute any `.lua` or `.fwl` script safely via `run_script()` (Section 2.2.55) -- preventing accidental double-loads of already-running scripts and reporting any registered macros or commands right in the console. Works cleanly in both 2D and VR.
+- **Loaded Scripts Manager (`Scripts (N)`, v2.9.1+):** Inspect every loaded script grouped by origin (`[S] Scripts/`, nested `[S] / [A] Subfolder Addons`, `[M] Run Manually`, `[I] Internals/`, and `Skipped / Disabled`), hover any row for a full inspector card showing its registered macros, commands, launcher target, and live window state, trigger `Open` / `Close` / `Off` / `Run` or pick from a script's `Cmds` dropdown directly, and uncheck scripts to skip them for the current session -- or flip a row's per-script **Keep Off** toggle to persist `DisabledScripts` in `fwl_prefs.ini` without moving or renaming any files on disk. From `Skipped / Disabled`, you can re-enable a script via its checkbox (`Apply & Reload`), toggle **Keep Off** live, or click **Run Once** to execute it for the current session only (tagged with an `ONCE` badge so it returns to skipped on the next reload).
 
 Version 2.9.0 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.
 
@@ -2744,6 +2811,11 @@ From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script file
 
 Lua will stop and also create a FlyWithLua_Debug.txt file that hopefully you can now see your issue in the Dev Console.
 
+**Whole-Folder Subfolder Add-on & Launcher Stub Quarantine (v2.9.1+):**
+- When a script inside a 1-level addon subfolder (`Scripts/<Subfolder>/`) fails at startup or runtime, FlyWithLua moves the **entire subfolder** atomically into `Scripts (Quarantine)/<Subfolder>/` -- preserving `skunkcrafts_updater.cfg`, user data (`notes/`, preferences), helper modules, and assets so **SkunkCrafts Updater 4.2.23+** can still detect and remotely repair the quarantined add-on in place. Clicking **Return All Quarantined Scripts & Reload** moves the entire folder cleanly back to `Scripts/<Subfolder>/`.
+- When a script launched by a `Scripts/` launcher stub (such as bundled `ImGui_LuiGee_Demo.lua` or `CockpitNotes.lua`) fails, only the 1 KB launcher stub is moved to `Scripts (Quarantine)/`, keeping the canonical files untouched in `Scripts (disabled)/` for updates.
+- Core `Internals/` and `Modules/` files are never quarantined; on a runtime error inside a helper, FlyWithLua walks up the Lua call stack to quarantine the calling script inside `Scripts/`.
+
 ---
 
 ## 23. fwl_prefs.ini file
@@ -2771,6 +2843,14 @@ SubfolderSetsScriptDirectory = 1
 
 ;CheckForUpdates = 0 Disabled  = 1 Enabled (startup SkunkCrafts update check)
 CheckForUpdates = 1
+
+;Scripts persistently disabled via Developer Console -> Scripts -> Keep Off (v2.9.1+)
+;Files remain untouched on disk; deleted files are pruned automatically on reload.
+;DisabledScripts = MyScript.lua, MyAddon/MyAddon.lua
+
+;Bundled Scripts (disabled)/ launcher stubs already seeded once into Scripts/ (v2.9.1+)
+;Deleting a seeded stub from Scripts/ is permanently respected across restarts and updates.
+;BundledStubsSeeded = ImGui_LuiGee_Demo.lua, CockpitNotes.lua
 
 ;Default baked sizes for bundled/custom ImGui fonts (pixels)
 ImguiFontSize1 = 13
@@ -3449,324 +3529,32 @@ You can use the predefined variable `MOUSE_WHEEL_CLICKS` to define the action. T
 
 ## Appendix D: Legacy Plain Floating Windows (No ImGui)
 > [!NOTE]
-> **Plain Floating Windows (No ImGui):** This chapter covers raw X-Plane floating windows (`float_wnd_create(..., false)`) where you draw manually with OpenGL or `graphics.lua`. For modern interactive UI windows, see **Chapter 4** (`float_wnd_create(..., true)` for native DIY ImGui, or `create_luigee_window()` for turnkey managed LuiGee windows).
-
-Starting with version 2.7.0 NG we have floating windows that can be in 2d, popped out or in VR. They are X-Plane 11 Window API style windows that can be created with Lua. There are examples of these kind of windows in the "Scripts (disabled)" folder and are prefaced with "floating_wnd_".
-
-### D.1 demo_floating_wnd = float_wnd_create(800,450,1,false)
-This is how you create a floating windows in lua.
-
-"demo_floating_wnd" is the name of the handle of the window that is created.
-
-The first two parameters specify the size of the window in boxels. Boxels are scalable pixels. If the UI scale is set to 100% in the settings, a boxel equals a pixel. However, if the user sets the UI scale to more than 100%, a boxel will be scaled to span multiple pixels.
-
-The third parameter specifies the window decoration. The following decorations are possible:
-
-- **0:** "X-Plane will draw no decoration for your window, and apply no automatic click handlers. The window will not stop clicks from passing through its bounds. This is suitable for 'windows' which request, say, the full screen bounds, then only draw in a small portion of the available area."
-- **1:** "The default decoration for 'native' windows, like the map. Provides a solid background, as well as click handlers for resizing and dragging the window."
-- **2:** "X-Plane will draw no decoration for your window, nor will it provide resize handlers for your window edges, but it will stop clicks from passing through your window's bounds."
-- **3:** "Like 2, but with resizing; X-Plane will draw no decoration for your window, but it will stop clicks from passing through your window's bounds, and provide automatic mouse handlers for resizing."
-
-The last parameter configures whether you want to use imgui for the floating window.
-
-The return value is a handle to the window that can be used to configure additional things.
-
-### D.2 float_wnd_set_title(demo_floating_wnd, "floating window Demo")
-This function sets the title of the window if it has a decoration.
-
-The first parameter must be a handle to the window previously created with the float_wind_create.
-
-The second parameter is the title of the window.
-
-### D.3 float_wnd_set_position(demo_floating_wnd, 775, 650)
-This function sets the initial position of the window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second and third parameters set the initial position of the window.
-
-### D.4 float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
-This function sets the name of the ondraw function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the ondraw function.
-
-### D.5 float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
-This function sets the name of the onclick function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the onclick function.
-
-### D.6 float_wnd_set_onclose(demo_floating_wnd, "on_close_floating_window")
-This function sets the name of the onclose function.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the name of the onclose function.
-
-### D.7 xplm_wnd = float_wnd_get_xplm_handle(demo_floating_wnd)
-This function gets the xplm handle of the window created above to be used with ffi.
-
-"xplm_wnd" is the name of the xplm handle of the window that was created.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.8 function on_draw_floating_window(demo_floating_wnd, x3, y3)
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-x and y are the origin of the window, i.e. the lower left
-
-x increases to the right, y increases to the top
-
-### D.9 function on_click_floating_window(demo_floating_wnd, x3, y3)
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-x and y are relative from the origin of the window, i.e. the lower left
-
-### D.10 function on_close_floating_window(demo_floating_wnd)
-When on_close it called, it is illegal to do anything with the wnd variable.
-
-It is also not allowed to create new windows in on_close!
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.11 is_popped = float_wnd_is_popped(fwl_wnd)
-"is_popped" is the name of the boolean to know if the created window is popped out.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.12 is_visible = float_wnd_get_visible(fwl_wnd)
-"is_visable" is the name of the boolean to know if the created window is visable.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.13 is_front = float_wnd_is_front(fwl_wnd)
-"is_front" is the name of the boolean to know if the created window is in front.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.14 is_vr = float_wnd_is_vr(fwl_wnd)
-"is_vr" is the name of the boolean to know if the created window is in vr.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.15 function float_wnd_bring_to_front(fwl_wnd)
-The function brings the created window to the front.
-
-The parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.16 function float_wnd_set_resizing_limits(fwl_wnd, minWidth, minHeight, maxWidth, maxHeight)
-The function sets the resizing limits for the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the  minimum width for the created window.
-
-The third parameter sets the  minimum height for the created window.
-
-The forth parameter sets the maximum width for the created window.
-
-The fifth paramter sets the maximum height for the created window.
-
-### D.17 function float_wnd_set_positioning_mode(fwl_wnd, 1, -1)
-This function sets the positioning mode of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The second parameter sets the policy for how X-Plane will position the created window. Here are the available values for the policy:
-
-| Constant | Value |
-| :--- | :--- |
-| `xplm_WindowPositionFree` | `0` |
-| `xplm_WindowCenterOnMonitor` | `1` |
-| `xplm_WindowFullScreenOnMonitor` | `2` |
-| `xplm_WindowFullScreenOnAllMonitors` | `3` |
-| `xplm_WindowPopOut` | `4` |
-| `xplm_WindowVR` | `5` |
-
-The third parameter is the monitor index.
-
-### D.18 function float_wnd_set_gravity(fwl_wnd, gLeft, gTop, gRight, gBottom)
-A window's "gravity" controls how the window shifts as the whole X-Plane window resizes. A gravity of 1 means the window maintains its positioning relative to the right or top edges, 0 the left/bottom, and 0.5 keeps it centered.
-
-Default gravity is (0, 1, 0, 1), meaning your window will maintain its position relative to the top left and will not change size as its containing window grows.
-
-If you wanted, say, a window that sticks to the top of the screen (with a constant height), but which grows to take the full width of the window, you would pass (0, 1, 1, 1). Because your left and right edges would maintain their positioning relative to their respective edges of the screen, the whole width of your window would change with the X-Plane window.
-
-Only applies to modern windows. (Windows created using the deprecated XPLMCreateWindow(), or windows compiled against a pre-XPLM300 version of the SDK will simply get the default gravity.)
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters follow the discription above.
-
-### D.19 function float_wnd_set_geometry(fwl_wnd, nLeft, nTop, nRight, nBottom)
-This routine allows you to set the position and size of a normal 2d window.
-
-*for floating window, equivalent to - void XPLMSetWindowGeometry(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom))*
-
-The units and coordinate system match those of XPLMGetWindowGeometry(). That is, modern windows use global desktop boxel coordinates, while legacy windows use pixels relative to the main X-Plane display.
-
-Note that this only applies to "floating" windows (that is, windows that are drawn within the X-Plane simulation windows, rather than being "popped out" into their own first-class operating system windows). To set the position of windows whose positioning mode is xplm_WindowPopOut, you'll need to instead use XPLMSetWindowGeometryOS().
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters set position and size of the created window.
-
-### D.20 function float_wnd_set_geometry(fwl_wnd, pLeft, pTop, pRight, pBottom)
-This routine allows you to set the position and size of a poped out or OS 2d window.
-
-*for OS window, equivalent to       - void XPLMSetWindowGeometryOS(XPLMWindowID inWindowID, int inLeft, int inTop, int inRight, int inBottom)*
-
-This routine allows you to set the position and size, in operating system pixel coordinates, of a popped out window (that is, a window whose positioning mode is xplm_WindowPopOut, which exists outside the X-Plane simulation window, in its own first-class operating system window).
-
-Note that you are responsible for ensuring both that your window is popped out (using XPLMWindowIsPoppedOut()) and that a monitor really exists at the OS coordinates you provide (using XPLMGetAllMonitorBoundsOS()).
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters set position and size of the created window.
-
-### D.21 function float_wnd_set_geometry(fwl_wnd, vrWidth, vrHeight)
-This routine allows you to set the size of a VR window.
-
-*for VR window, equivalent to       - void XPLMSetWindowGeometryVR(XPLMWindowID inWindowID, int widthBoxels, int heightBoxels)*
-
-This routine allows you to set the size, in boxels, of a window in VR (that is, a window whose positioning mode is xplm_WindowVR).
-
-Note that you are responsible for ensuring your window is in VR (using XPLMWindowIsInVR()).
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-The remaining parameters sets the size of the created window increasing or decreasing from a centered position.
-
-### D.22 nwinLeft, nwinTop, nwinRight, nwinBottom = float_wnd_get_geometry(fwl_wnd)
-This routine returns the position and size of a normal 2d window. The units and coordinate system vary depending on the type of window you have.
-
-*for floating window, equivalent to - void XPLMGetWindowGeometry(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
-
-If this is a legacy window (one compiled against a pre-XPLM300 version of the SDK, or an XPLM300 window that was not created using XPLMCreateWindowEx()), the units are pixels relative to the main X-Plane display.
-
-If, on the other hand, this is a new X-Plane 11-style window (compiled against the XPLM300 SDK and created using XPLMCreateWindowEx()), the units are global desktop boxels.
-
-Pass NULL to not receive any paramter.
-
-"nwinLeft" Name of variable for the left side of the created window.
-
-"nwinTop" Name of variable for the top of the created window.
-
-"nwinRight" Name of variable for the right side of the created window.
-
-"nwinBottom" Name of variable for the bottom of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.23 pwinLeft, pwinTop, pwinRight, pwinBottom = float_wnd_get_geometry(fwl_wnd)
-This routine returns the position and size of a poped out or OS window. The units and coordinate system vary depending on the type of window you have.
-
-* for OS window, equivalent to       - void XPLMGetWindowGeometryOS(XPLMWindowID inWindowID, int * outLeft, int * outTop, int * outRight, int * outBottom)*
-
-This routine allows you to set the position and size, in operating system pixel coordinates, of a popped out window (that is, a window whose positioning mode is xplm_WindowPopOut, which exists outside the X-Plane simulation window, in its own first-class operating system window).
-
-Note that you are responsible for ensuring both that your window is popped out (using XPLMWindowIsPoppedOut()) and that a monitor really exists at the OS coordinates you provide (using XPLMGetAllMonitorBoundsOS()).
-
-"pwinLeft" Name of variable for the left side of the created window.
-
-"pwinTop" Name of variable for the top of the created window.
-
-"pwinRight" Name of variable for the right side of the created window.
-
-"pwinBottom" Name of variable for the bottom of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.24 vrwinWidth, vrwinHeight = float_wnd_get_geometry(fwl_wnd)
-This routine returns the size of a VR window.
-
-* for VR window, equivalent to       - void XPLMGetWindowGeometryVR(XPLMWindowID inWindowID, int * outWidthBoxels, int * outHeightBoxels)*
-
-Returns the width and height, in boxels, of a window in VR. Note that you are responsible for ensuring your window is in VR (using XPLMWindowIsInVR()).
-
-"vrWidth" Name of variable to set vr width of the created window.
-
-"vrHeight" Name of variable to set vr height of the created window.
-
-The first parameter must be a handle to a window previously created with float_wnd_create.
-
-### D.25 msgx, msgy = XPLMGetMouseLocationGlobal()
-Returns the current mouse location in global desktop boxels. Unlike XPLMGetMouseLocation(), the bottom left of the main X-Plane window is not guaranteed to be (0, 0) -- instead, the origin is the lower left of the entire global desktop space. In addition, this routine gives the real mouse location when the mouse goes to X-Plane windows other than the primary display. Thus, it can be used with both pop-out windows and secondary monitors.
-
-This is the mouse location function to use with modern windows (i.e., those created by XPLMCreateWindowEx()).
-
-Pass NULL to not receive info about either parameter.
-
-"msgx" Name of variable to get global x mouse location of the created window.
-
-"msgy" Name of variable to get global y mouse location of the created window.
-
-### D.26 ssWidth, ssHeight = XPLMGetScreenSize()
-This routine returns the size of the main X-Plane OpenGL window in pixels. This number can be used to get a rough idea of the amount of detail the user will be able to see when drawing in 3-d.
-
-"ssWidth" Name of variable to get screen size width.
-
-"ssHeight" Name of variable to get screen size height.
-
-### D.27 bLeft, bTop, bRight, bBottom = XPLMGetScreenBoundsGlobal()
-This routine returns the bounds of the "global" X-Plane desktop, in boxels. Unlike the non-global version XPLMGetScreenSize(), this is multi-monitor aware. There are three primary consequences of multimonitor awareness.
-
-First, if the user is running X-Plane in full-screen on two or more monitors (typically configured using one full-screen window per monitor), the global desktop will be sized to include all X-Plane windows.
-
-Second, the origin of the screen coordinates is not guaranteed to be (0, 0). Suppose the user has two displays side-by-side, both running at 1080p. Suppose further that they've configured their OS to make the left display their "primary" monitor, and that X-Plane is running in full-screen on their right monitor only. In this case, the global desktop bounds would be the rectangle from (1920, 0) to (3840, 1080). If the user later asked X-Plane to draw on their primary monitor as well, the bounds would change to (0, 0) to (3840, 1080).
-
-Finally, if the usable area of the virtual desktop is not a perfect rectangle (for instance, because the monitors have different resolutions or because one monitor is configured in the operating system to be above and to the right of the other), the global desktop will include any wasted space. Thus, if you have two 1080p monitors, and monitor 2 is configured to have its bottom left touch monitor 1's upper right, your global desktop area would be the rectangle from (0, 0) to (3840, 2160).
-
-Note that popped-out windows (windows drawn in their own operating system windows, rather than "floating" within X-Plane) are not included in these bounds.
-
-"bLeft" Name of variable for the left bounds of the "global" X-Plane desktop, in boxels.
-
-"bTop" Name of variable for the top bounds of the "global" X-Plane desktop, in boxels.
-
-"bRight" Name of variable for the right bounds of the "global" X-Plane desktop, in boxels.
-
-"bBottom" Name of variable for the bottom bounds of the "global" X-Plane desktop, in boxels.
-
-### D.28 tOS = XPLMGetAllMonitorBoundsOS()
-This routine immediately calls you back with the bounds (in pixels) of each monitor within the operating system's global desktop space. Note that unlike XPLMGetAllMonitorBoundsGlobal(), this may include monitors that have no X-Plane window on them.
-
-Note that this function's monitor indices match those provided by XPLMGetAllMonitorBoundsGlobal(), but the coordinates are different (since the X-Plane global desktop may not match the operating system's global desktop, and one X-Plane boxel may be larger than one pixel).
-
-This function returns the following values in a lua multi-dimensional table (an element for each monitor):
-
-```c
-int MonitorIndex;
-int inLeft;
-int inTop;
-int inRight;
-int inBottom;
+> **Plain Floating Windows (No ImGui):** This appendix covers only the custom drawing and click callbacks specific to non-ImGui floating windows (`float_wnd_create(w, h, decoration, false)`) where you draw manually with OpenGL or `graphics.lua`.
+>
+> - For shared window creation, title, close callback, visibility, geometry, resizing, positioning, gravity, pop-out, and VR functions (`float_wnd_create`, `float_wnd_set_title`, `float_wnd_set_onclose`, `float_wnd_set_visible`, `float_wnd_get_geometry`, `float_wnd_set_positioning_mode`, etc.), see **Section 4.4** -- they work identically on both ImGui and plain floating windows.
+> - For active XPLM display, mouse, and multi-monitor query functions (`XPLMGetMouseLocationGlobal`, `XPLMGetScreenSize`, `XPLMGetScreenBoundsGlobal`, `XPLMGetAllMonitorBoundsOS`, `XPLMGetAllMonitorBoundsGlobal`), see **Section 5.7**.
+> - For modern interactive UI windows, see **Chapter 4** (`create_luigee_window()` or `float_wnd_create(..., true)`).
+
+Examples of legacy plain floating windows live in `Scripts (disabled)/` with the `floating_wnd_` filename prefix.
+
+### D.1 `float_wnd_set_ondraw( wnd, fn_or_name )`
+Registers the OpenGL / `graphics.lua` draw callback for a plain floating window (`use_imgui = false`).
+
+```lua
+function on_draw_floating_window(wnd, x, y)
+    -- (x, y) is the lower-left origin of the window (x right, y up)
+end
+float_wnd_set_ondraw(demo_floating_wnd, "on_draw_floating_window")
 ```
 
-To access the values in FWL, use the following format: tOS[x].yyyy, where x = monitor number, and yyyy is table member.
+### D.2 `float_wnd_set_onclick( wnd, fn_or_name )`
+Registers the mouse click callback for a plain floating window (`use_imgui = false`).
 
-Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
-
-### D.29 tGB = XPLMGetAllMonitorBoundsGlobal()
-This routine immediately calls you back with the bounds (in boxels) of each full-screen X-Plane window within the X-Plane global desktop space. Note that if a monitor is *not* covered by an X-Plane window, you cannot get its bounds this way. Likewise, monitors with only an X-Plane window (not in full-screen mode) will not be included.
-
-If X-Plane is running in full-screen and your monitors are of the same size and configured contiguously in the OS, then the combined global bounds of all full-screen monitors will match the total global desktop bounds, as returned by XPLMGetScreenBoundsGlobal(). (Of course, if X-Plane is running in windowed mode, this will not be the case. Likewise, if you have differently sized monitors, the global desktop space will include wasted space.)
-
-Note that this function's monitor indices match those provided by XPLMGetAllMonitorBoundsOS(), but the coordinates are different (since the X-Plane global desktop may not match the operating system's global desktop, and one X-Plane boxel may be larger than one pixel due to 150% or 200% scaling).
-
-This function returns the following values in a lua multi-dimensional table (an element for each monitor):
-
-```c
-int MonitorIndex;
-int inLeft;
-int inTop;
-int inRight;
-int inBottom;
+```lua
+function on_click_floating_window(wnd, x, y, state)
+    -- (x, y) is relative to the lower-left origin of the window
+    -- state: 1 = mouse down, 2 = drag, 3 = mouse up
+end
+float_wnd_set_onclick(demo_floating_wnd, "on_click_floating_window")
 ```
-
-To access the values in FWL, use the following format: tOS[x].yyyy, where x = monitor number, and yyyy is table member.
-
-Example for monitor 1: tOS[1].inLeft; tOS[1].inBottom; monitor 2: tOS[2].inLeft; tOS[2].inBottom
 

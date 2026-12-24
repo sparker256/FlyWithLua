@@ -28,7 +28,7 @@ else ()
     endif ()
 endif ()
 
-project(FlyWithLua VERSION 2.8.0 DESCRIPTION "FlyWithLua X-Plane plugin")
+project(FlyWithLua VERSION 2.9.1 DESCRIPTION "FlyWithLua X-Plane plugin")
 
 if (APPLE)
     add_compile_options(-mmacosx-version-min=11.0)

@@ -717,6 +717,56 @@ void RegisterManagedFloatingWindow(const std::shared_ptr<FloatingWindow>& wnd) {
     }
 }
 
+void CountScriptWindows(const std::string& ownerKey, int& outVisible, int& outTotal) {
+    outVisible = 0;
+    outTotal = 0;
+    if (ownerKey.empty()) return;
+    for (const auto& wnd : floatingWindows) {
+        if (!wnd || wnd->getOwnerScriptKey() != ownerKey) continue;
+        ++outTotal;
+        if (wnd->isVisible()) {
+            ++outVisible;
+        }
+    }
+}
+
+bool FocusScriptWindows(const std::string& ownerKey) {
+    if (ownerKey.empty()) return false;
+    std::vector<std::shared_ptr<FloatingWindow>> matches;
+    for (const auto& wnd : floatingWindows) {
+        if (wnd && wnd->getOwnerScriptKey() == ownerKey) {
+            matches.push_back(wnd);
+        }
+    }
+    if (matches.empty()) return false;
+    for (const auto& wnd : matches) {
+        if (!wnd->isVisible()) {
+            wnd->setVisible(true);
+        }
+        wnd->bringToFront();
+        wnd->moveFromOrToVR();
+    }
+    return true;
+}
+
+bool CloseScriptWindows(const std::string& ownerKey) {
+    if (ownerKey.empty()) return false;
+    std::vector<std::shared_ptr<FloatingWindow>> matches;
+    for (const auto& wnd : floatingWindows) {
+        if (wnd && wnd->getOwnerScriptKey() == ownerKey && wnd->isVisible()) {
+            matches.push_back(wnd);
+        }
+    }
+    if (matches.empty()) return false;
+    for (const auto& wnd : matches) {
+        if (auto* lgWnd = dynamic_cast<FWLLuiGeeWindow*>(wnd.get())) {
+            lgWnd->flushPrefs();
+        }
+        wnd->setVisible(false);
+    }
+    return true;
+}
+
 ImTextureID loadImage(const std::string& fileName) {
     int imgWidth, imgHeight, nComps;
     // Always force 4-channel RGBA
@@ -776,6 +826,7 @@ int LuaCreateFloatingWindow(lua_State *L) {
         } else {
             wnd = std::make_shared<LegacyFloatingWindow>(width, height, decoration);
         }
+        wnd->setOwnerScriptKey(flywithlua::ResolveScriptOwnerKeyForLua(L));
         floatingWindows.push_back(wnd);
         lua_pushlightuserdata(L, wnd.get());
         return 1;
@@ -813,7 +864,7 @@ int LuaDestroyFloatingWindow(lua_State *L) {
             if (auto *lgWnd = dynamic_cast<FWLLuiGeeWindow *>(wnd)) {
                 lgWnd->markDestroyedFromLua();
             } else {
-                wndPtr->setIsCmdVisible(1);
+                wndPtr->markPendingDestroy();
                 wndPtr->setVisible(false);
             }
         }
@@ -1122,6 +1173,7 @@ int LuaFloatingWindowSetVisible(lua_State *L) {
         visible = (cmdVal != 0);
     }
 
+    wnd->markVisibilityManaged();
     wnd->setIsCmdVisible(cmdVal);
     wnd->setVisible(visible);
 
@@ -2034,40 +2086,60 @@ bool FindAndQuarantine (lua_State *L)
     return false;
   }
 
-  int result = 0;
-  int wait = 0;
-  lua_Debug debug;
-  // 1 here means the function which called the current function.
-  if (!lua_getstack(L, 1, &debug)) { /* Oops, panic or something... */ }
-  if (!lua_getinfo(L, "S", &debug)) { /* Oops, panic again! */ }
-
-  std::ostringstream oss_function_script_path, oss_script_name, oss_script_path_name, oss_quarantine_path_name;
-  oss_function_script_path << "FlyWithLua Info: Function Script Path From Stack " << debug.short_src;
-  std::string ScriptName = debug.short_src;
-  const size_t last_slash_idx = ScriptName.find_last_of("/");
+  lua_Debug debug{};
+  // Walk up the Lua call stack starting at caller frame 1 until we hit the first
+  // script file inside Scripts/ (so errors triggered via Internals/ or Modules/
+  // helpers still blame and quarantine the offending user script or add-on folder).
+  std::string rawSourcePath;
+  std::string fallbackSourcePath;
+  for (int level = 1; lua_getstack(L, level, &debug); ++level)
+  {
+    if (!lua_getinfo(L, "S", &debug))
+    {
+      continue;
+    }
+    std::string candPath;
+    const bool isFileSource = (debug.source && debug.source[0] == '@');
+    if (isFileSource)
+    {
+      candPath = debug.source + 1;
+    }
+    else if (debug.short_src[0] != '\0')
+    {
+      candPath = debug.short_src;
+    }
+    if (fallbackSourcePath.empty() && !candPath.empty())
+    {
+      fallbackSourcePath = candPath;
+    }
+    if (isFileSource && !candPath.empty() && flywithlua::IsPathInsideScriptsDir(candPath))
+    {
+      rawSourcePath = candPath;
+      break;
+    }
+  }
+  if (rawSourcePath.empty())
+  {
+    rawSourcePath = fallbackSourcePath;
+  }
+  std::string ScriptName = rawSourcePath;
+  const size_t last_slash_idx = ScriptName.find_last_of("/\\");
   if (std::string::npos != last_slash_idx)
   {
     ScriptName.erase(0, last_slash_idx + 1);
   }
 
-  oss_script_name << "FlyWithLua Info: Function Script Name From Stack " << ScriptName;
-
-  oss_script_path_name << flywithlua::scriptDir << "/" << ScriptName;
-  std::string script_path_name = oss_script_path_name.str();
-
-  oss_quarantine_path_name << flywithlua::quarantineDir << ScriptName;
-  std::string quarantine_path_name = oss_quarantine_path_name.str();
-
-  result = rename(script_path_name.c_str(), quarantine_path_name.c_str());
-  if (result == 0)
+  std::string movedDest;
+  if (!rawSourcePath.empty() && flywithlua::MoveScriptOrSubfolderToQuarantine(rawSourcePath, &movedDest))
   {
     flywithlua::logMsg(logToDevCon,
-                         ("FlyWithLua Info: 3rd Moved Bad Script to " + quarantine_path_name));
+                       ("FlyWithLua Info: 3rd Moved Bad Script to " + flywithlua::ShortenPluginPathsInMessage(movedDest)));
   }
   else
   {
     flywithlua::logMsg(logToDevCon,
-                         ("FlyWithLua Info: Could not move bad script to " + quarantine_path_name));
+                       ("FlyWithLua Info: Could not move bad script to " +
+                        flywithlua::ShortenPluginPathsInMessage(movedDest.empty() ? (flywithlua::quarantineDir + ScriptName) : movedDest)));
   }
 
   flywithlua::LuaIsRunning = false;
@@ -2098,25 +2170,46 @@ void onFlightLoop() {
         }
     }
 #endif
+    std::vector<std::shared_ptr<FloatingWindow>> closedWindows;
     for (auto it = floatingWindows.begin(); it != floatingWindows.end(); ) {
         auto wnd = *it;
         auto fwlWnd = std::dynamic_pointer_cast<FlyWithLuaWindow>(wnd);
-        const bool destroyIfHidden = fwlWnd ? fwlWnd->shouldDestroyWhenHidden() : !wnd->getIsCmdVisible();
-        if (destroyIfHidden && !wnd->isVisible()) {
+        const bool nowVisible = wnd->isVisible();
+        const bool destroyIfHidden = wnd->shouldDestroyWhenHidden();
+        if (destroyIfHidden && !nowVisible) {
             if (fwlWnd) {
                 fwlWnd->flushPrefs();
             }
-            wnd->reportClose();
+            if (!wnd->wasCloseReportedWhileHidden()) {
+                closedWindows.push_back(wnd);
+            }
             it = floatingWindows.erase(it);
         } else {
+            if (wnd->isVisibilityManaged() && wnd->wasVisibleLastTick() && !nowVisible) {
+                // Visibility-managed window transitioned from visible -> hidden (e.g. user
+                // clicked the native red close dot [X], or script hid it): fire
+                // float_wnd_set_onclose() cleanly while keeping the window alive for
+                // subsequent float_wnd_set_visible(wnd, true) calls.
+                if (fwlWnd) {
+                    fwlWnd->flushPrefs();
+                }
+                wnd->setCloseReportedWhileHidden(true);
+                closedWindows.push_back(wnd);
+            } else if (nowVisible) {
+                wnd->setCloseReportedWhileHidden(false);
+            }
+            wnd->setWasVisibleLastTick(nowVisible);
             if (fwlWnd) {
                 fwlWnd->onFlightLoopTick();
             }
-            if (wnd->isVisible()) {
+            if (nowVisible) {
                 wnd->moveFromOrToVR();
             }
             ++it;
         }
+    }
+    for (auto& wnd : closedWindows) {
+        wnd->reportClose();
     }
 #if defined(IMGUI_DOC_VIEWER_H)
     BuiltInGuideSlot* vrSlots[] = {

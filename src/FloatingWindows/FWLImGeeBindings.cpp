@@ -9,6 +9,7 @@
 #include "imgui_internal.h"
 #include "contrib.h"
 #include "contrib/imgee_demo.h"
+#include "sample-code/fonts/IconsFontAwesome5.h"
 
 #include <string>
 #include <vector>
@@ -512,6 +513,13 @@ void UpdateImGeeMarkdownFonts() {
 
     auto& tt_cfg = GetFWLTooltipConfig();
     tt_cfg.font = regular;
+
+    // Configure global ImGee pulldown caret defaults to merged FontAwesome 5 solid carets
+    // (honored globally across SelectPulldown -- and MenuStrip once upstream supports it;
+    // Lua scripts can still override at runtime via imgui.SetDefaultPulldownCaret()).
+    if (ImGui::GetDefaultPulldownCaretDown() == nullptr && ImGui::GetDefaultPulldownCaretUp() == nullptr) {
+        ImGui::SetDefaultPulldownCaret(ICON_FA_CARET_DOWN, ICON_FA_CARET_UP);
+    }
 }
 
 static inline bool HasActiveImGuiDrawWindow() {
@@ -1018,6 +1026,10 @@ static void ApplyLuaTooltipConfigTable(lua_State* L, int idx, ImGui::TimedToolti
     readIntOpt("grace_period_cycles", "grace_period", cfg.grace_period_cycles);
     readFloatOpt("size_skew_multiplier", "sizeSkewMultiplier", cfg.size_skew_multiplier);
     readBoolOpt("enable_wiggle_latch", "wiggle_latch", cfg.enable_wiggle_latch);
+    readBoolOpt("suppress_after_interaction", "suppressAfterInteraction", cfg.suppress_after_interaction);
+    readFloatOpt("dismiss_cooldown_sec", "dismissCooldownSec", cfg.dismiss_cooldown_sec);
+    readBoolOpt("pin_click_toggled_tooltips", "pinClickToggledTooltips", cfg.pin_click_toggled_tooltips);
+    readFloatOpt("click_pin_timeout_multiplier", "clickPinTimeoutMultiplier", cfg.click_pin_timeout_multiplier);
     readFloatOpt("default_wrap_width", "wrap_width", cfg.default_wrap_width);
     readFloatOpt("min_wrap_width", "min_width", cfg.min_wrap_width);
     readFloatOpt("max_wrap_width", "max_width", cfg.max_wrap_width);
@@ -1195,6 +1207,59 @@ static int LuaTimedTooltipSetWiggleLatch(lua_State* L) {
     return 0;
 }
 
+static int LuaTimedTooltipSetSuppressAfterInteraction(lua_State* L) {
+    bool enable = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? (lua_toboolean(L, 1) != 0) : true;
+    GetFWLTooltipConfig().suppress_after_interaction = enable;
+    return 0;
+}
+
+static int LuaTimedTooltipSetDismissCooldown(lua_State* L) {
+    float sec = static_cast<float>(luaL_checknumber(L, 1));
+    GetFWLTooltipConfig().dismiss_cooldown_sec = sec;
+    return 0;
+}
+
+static int LuaTimedTooltipSetPinClickToggled(lua_State* L) {
+    bool enable = (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) ? (lua_toboolean(L, 1) != 0) : true;
+    GetFWLTooltipConfig().pin_click_toggled_tooltips = enable;
+    return 0;
+}
+
+static int LuaTimedTooltipSetClickPinTimeoutMultiplier(lua_State* L) {
+    float mult = static_cast<float>(luaL_checknumber(L, 1));
+    GetFWLTooltipConfig().click_pin_timeout_multiplier = mult;
+    return 0;
+}
+
+static int LuaTimedTooltipMarkItemInteracted(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.TimedTooltip.MarkItemInteracted");
+    int top = lua_gettop(L);
+    ImGuiID id = 0;
+    int cfg_idx = 0;
+    if (top >= 1 && !lua_isnil(L, 1)) {
+        if (lua_istable(L, 1)) {
+            cfg_idx = 1;
+        } else if (lua_type(L, 1) == LUA_TNUMBER) {
+            id = static_cast<ImGuiID>(lua_tonumber(L, 1));
+            if (top >= 2 && lua_istable(L, 2)) cfg_idx = 2;
+        } else if (lua_isstring(L, 1)) {
+            const char* s = lua_tostring(L, 1);
+            id = (s && *s) ? ImGui::GetID(s) : 0;
+            if (top >= 2 && lua_istable(L, 2)) cfg_idx = 2;
+        }
+    } else if (top >= 2 && lua_istable(L, 2)) {
+        cfg_idx = 2;
+    }
+    if (cfg_idx != 0) {
+        ImGui::TimedTooltip::TooltipConfig cfg = GetFWLTooltipConfig();
+        ApplyLuaTooltipConfigTable(L, cfg_idx, cfg);
+        ImGui::TimedTooltip::MarkItemInteracted(id, &cfg);
+    } else {
+        ImGui::TimedTooltip::MarkItemInteracted(id);
+    }
+    return 0;
+}
+
 static int LuaTimedTooltipSetDefaultWrapWidth(lua_State* L) {
     float w = static_cast<float>(luaL_checknumber(L, 1));
     auto& cfg = GetFWLTooltipConfig();
@@ -1325,7 +1390,11 @@ static int LuaTimedTooltipGetConfig(lua_State* L) {
     lua_pushinteger(L, cfg.max_display_cycles);    lua_setfield(L, -2, "max_display_cycles");
     lua_pushinteger(L, cfg.grace_period_cycles);   lua_setfield(L, -2, "grace_period_cycles");
     lua_pushnumber(L, cfg.size_skew_multiplier);   lua_setfield(L, -2, "size_skew_multiplier");
-    lua_pushboolean(L, cfg.enable_wiggle_latch);   lua_setfield(L, -2, "enable_wiggle_latch");
+    lua_pushboolean(L, cfg.enable_wiggle_latch);         lua_setfield(L, -2, "enable_wiggle_latch");
+    lua_pushboolean(L, cfg.suppress_after_interaction);  lua_setfield(L, -2, "suppress_after_interaction");
+    lua_pushnumber(L, cfg.dismiss_cooldown_sec);         lua_setfield(L, -2, "dismiss_cooldown_sec");
+    lua_pushboolean(L, cfg.pin_click_toggled_tooltips);  lua_setfield(L, -2, "pin_click_toggled_tooltips");
+    lua_pushnumber(L, cfg.click_pin_timeout_multiplier); lua_setfield(L, -2, "click_pin_timeout_multiplier");
     lua_pushnumber(L, cfg.default_wrap_width);     lua_setfield(L, -2, "default_wrap_width");
     lua_pushnumber(L, cfg.min_wrap_width);         lua_setfield(L, -2, "min_wrap_width");
     lua_pushnumber(L, cfg.max_wrap_width);         lua_setfield(L, -2, "max_wrap_width");
@@ -1467,6 +1536,17 @@ static int LuaSetDefaultToggleButtonScale(lua_State* L) {
     float scale = static_cast<float>(luaL_checknumber(L, 1));
     ImGui::SetDefaultToggleButtonScale(scale);
     return 0;
+}
+
+static int LuaSetDefaultCheckboxScale(lua_State* L) {
+    float scale = static_cast<float>(luaL_checknumber(L, 1));
+    ImGui::SetDefaultCheckboxScale(scale);
+    return 0;
+}
+
+static int LuaGetDefaultCheckboxScale(lua_State* L) {
+    lua_pushnumber(L, ImGui::GetDefaultCheckboxScale());
+    return 1;
 }
 
 static int LuaSetDefaultToggleButtonColors(lua_State* L) {
@@ -2731,6 +2811,7 @@ static int LuaFilePickerCombo(lua_State* L) {
 }
 
 static int LuaOpenFileDialog(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.OpenFileDialog");
     if (!lua_isstring(L, 1)) {
         lua_pushboolean(L, false);
         lua_pushnil(L);
@@ -2742,9 +2823,10 @@ static int LuaOpenFileDialog(lua_State* L) {
     const char* starting_dir = (lua_gettop(L) >= 3 && lua_isstring(L, 3)) ? lua_tostring(L, 3) : ".";
     const char* extensions = (lua_gettop(L) >= 4 && lua_isstring(L, 4)) ? lua_tostring(L, 4) : nullptr;
     const char* confirm_label = (lua_gettop(L) >= 5 && lua_isstring(L, 5)) ? lua_tostring(L, 5) : "Open";
+    const bool restrict_to_starting_dir = (lua_gettop(L) >= 6 && !lua_isnil(L, 6)) ? (lua_toboolean(L, 6) != 0) : false;
 
     std::string chosen_path;
-    bool confirmed = ImGui::OpenFileDialog(title, &is_open, &chosen_path, starting_dir, extensions, confirm_label);
+    bool confirmed = ImGui::OpenFileDialog(title, &is_open, &chosen_path, starting_dir, extensions, confirm_label, restrict_to_starting_dir);
 
     lua_pushboolean(L, confirmed);
     if (confirmed) {
@@ -2757,6 +2839,7 @@ static int LuaOpenFileDialog(lua_State* L) {
 }
 
 static int LuaSaveFileDialog(lua_State* L) {
+    FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.SaveFileDialog");
     if (!lua_isstring(L, 1)) {
         lua_pushboolean(L, false);
         lua_pushnil(L);
@@ -2769,9 +2852,10 @@ static int LuaSaveFileDialog(lua_State* L) {
     const char* default_filename = (lua_gettop(L) >= 4 && lua_isstring(L, 4)) ? lua_tostring(L, 4) : "";
     const char* extensions = (lua_gettop(L) >= 5 && lua_isstring(L, 5)) ? lua_tostring(L, 5) : nullptr;
     const char* confirm_label = (lua_gettop(L) >= 6 && lua_isstring(L, 6)) ? lua_tostring(L, 6) : "Save";
+    const bool restrict_to_starting_dir = (lua_gettop(L) >= 7 && !lua_isnil(L, 7)) ? (lua_toboolean(L, 7) != 0) : false;
 
     std::string save_path;
-    bool confirmed = ImGui::SaveFileDialog(title, &is_open, &save_path, starting_dir, default_filename, extensions, confirm_label);
+    bool confirmed = ImGui::SaveFileDialog(title, &is_open, &save_path, starting_dir, default_filename, extensions, confirm_label, restrict_to_starting_dir);
 
     lua_pushboolean(L, confirmed);
     if (confirmed) {
@@ -3169,12 +3253,27 @@ static int LuaSetDefaultPulldownCaret(lua_State* L) {
 // 11. Directional Popup Anchoring & Menu Placement
 // ----------------------------------------------------------------------------
 
+static int LuaSetDefaultPopupAnchorGap(lua_State* L) {
+    float gap = FLT_MAX;
+    if (lua_gettop(L) >= 1 && !lua_isnil(L, 1)) {
+        gap = static_cast<float>(luaL_checknumber(L, 1));
+    }
+    ImGui::SetDefaultPopupAnchorGap(gap);
+    return 0;
+}
+
+static int LuaGetDefaultPopupAnchorGap(lua_State* L) {
+    lua_pushnumber(L, ImGui::GetDefaultPopupAnchorGap());
+    return 1;
+}
+
 static int LuaOpenPopupAtItem(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.OpenPopupAtItem");
     const char* str_id = luaL_checkstring(L, 1);
     ImGuiPopupAnchor anchor = ImGuiPopupAnchor_Auto;
     ImGuiPopupAlign align_mode = ImGuiPopupAlign_Auto;
     ImGuiPopupFlags flags = 0;
+    float anchor_gap_y = FLT_MAX;
 
     int top = lua_gettop(L);
     if (top >= 2 && !lua_isnil(L, 2)) {
@@ -3186,8 +3285,11 @@ static int LuaOpenPopupAtItem(lua_State* L) {
     if (top >= 4 && !lua_isnil(L, 4)) {
         flags = static_cast<ImGuiPopupFlags>(lua_tointeger(L, 4));
     }
+    if (top >= 5 && !lua_isnil(L, 5)) {
+        anchor_gap_y = static_cast<float>(lua_tonumber(L, 5));
+    }
 
-    bool opened = ImGui::OpenPopupAtItem(str_id, anchor, align_mode, flags);
+    bool opened = ImGui::OpenPopupAtItem(str_id, anchor, align_mode, flags, anchor_gap_y);
     lua_pushboolean(L, opened);
     return 1;
 }
@@ -3221,10 +3323,19 @@ static int LuaBeginAnchoredPopup(lua_State* L) {
     FWL_REQUIRE_IMGUI_WINDOW(L, "imgui.BeginAnchoredPopup");
     const char* str_id = luaL_checkstring(L, 1);
     ImGuiWindowFlags flags = 0;
-    if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) {
+    bool opaque_popup = true;
+    bool clamp_to_viewport = true;
+    int top = lua_gettop(L);
+    if (top >= 2 && !lua_isnil(L, 2)) {
         flags = static_cast<ImGuiWindowFlags>(lua_tointeger(L, 2));
     }
-    bool open = ImGui::BeginAnchoredPopup(str_id, flags);
+    if (top >= 3 && !lua_isnil(L, 3)) {
+        opaque_popup = (lua_toboolean(L, 3) != 0);
+    }
+    if (top >= 4 && !lua_isnil(L, 4)) {
+        clamp_to_viewport = (lua_toboolean(L, 4) != 0);
+    }
+    bool open = ImGui::BeginAnchoredPopup(str_id, flags, opaque_popup, clamp_to_viewport);
     lua_pushboolean(L, open);
     return 1;
 }
@@ -3289,6 +3400,9 @@ static int LuaBeginMenuStrip(lua_State* L) {
         readBool("flip_caret_on_open", "flipCaretOnOpen", cfg.flipCaretOnOpen);
         readBool("match_trigger_width", "matchTriggerWidth", cfg.matchTriggerWidth);
         readBool("dynamic_cursors", "dynamicCursors", cfg.dynamicCursors);
+        readFloat("anchor_gap_y", "anchorGapY", cfg.anchorGapY);
+        readBool("opaque_popup", "opaquePopup", cfg.opaquePopup);
+        readBool("clamp_to_viewport", "clampToViewport", cfg.clampToViewport);
     }
 
     bool ok = ImGui::BeginMenuStrip(str_id, has_cfg ? &cfg : nullptr);
@@ -4951,7 +5065,12 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTimedTooltipSetDefaultWrapWidth);   lua_setfield(L, -2, "SetDefaultWrapWidth");
     lua_pushcfunction(L, LuaTimedTooltipSetDefaultWrapWidth);   lua_setfield(L, -2, "SetWrapWidth");
     lua_pushcfunction(L, LuaTimedTooltipSetGracePeriod);        lua_setfield(L, -2, "SetGracePeriod");
-    lua_pushcfunction(L, LuaTimedTooltipSetWiggleLatch);        lua_setfield(L, -2, "SetWiggleLatch");
+    lua_pushcfunction(L, LuaTimedTooltipSetWiggleLatch);               lua_setfield(L, -2, "SetWiggleLatch");
+    lua_pushcfunction(L, LuaTimedTooltipSetSuppressAfterInteraction);  lua_setfield(L, -2, "SetSuppressAfterInteraction");
+    lua_pushcfunction(L, LuaTimedTooltipSetDismissCooldown);           lua_setfield(L, -2, "SetDismissCooldown");
+    lua_pushcfunction(L, LuaTimedTooltipSetPinClickToggled);           lua_setfield(L, -2, "SetPinClickToggled");
+    lua_pushcfunction(L, LuaTimedTooltipSetClickPinTimeoutMultiplier); lua_setfield(L, -2, "SetClickPinTimeoutMultiplier");
+    lua_pushcfunction(L, LuaTimedTooltipMarkItemInteracted);           lua_setfield(L, -2, "MarkItemInteracted");
     lua_pushcfunction(L, LuaTimedTooltipSetColors);             lua_setfield(L, -2, "SetColors");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "SetFontScalePolicy");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "SetDefaultFontScalePolicy");
@@ -4989,7 +5108,12 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaTimedTooltipSetDefaultWrapWidth);   lua_setfield(L, -2, "set_default_wrap_width");
     lua_pushcfunction(L, LuaTimedTooltipSetDefaultWrapWidth);   lua_setfield(L, -2, "set_wrap_width");
     lua_pushcfunction(L, LuaTimedTooltipSetGracePeriod);        lua_setfield(L, -2, "set_grace_period");
-    lua_pushcfunction(L, LuaTimedTooltipSetWiggleLatch);        lua_setfield(L, -2, "set_wiggle_latch");
+    lua_pushcfunction(L, LuaTimedTooltipSetWiggleLatch);               lua_setfield(L, -2, "set_wiggle_latch");
+    lua_pushcfunction(L, LuaTimedTooltipSetSuppressAfterInteraction);  lua_setfield(L, -2, "set_suppress_after_interaction");
+    lua_pushcfunction(L, LuaTimedTooltipSetDismissCooldown);           lua_setfield(L, -2, "set_dismiss_cooldown");
+    lua_pushcfunction(L, LuaTimedTooltipSetPinClickToggled);           lua_setfield(L, -2, "set_pin_click_toggled");
+    lua_pushcfunction(L, LuaTimedTooltipSetClickPinTimeoutMultiplier); lua_setfield(L, -2, "set_click_pin_timeout_multiplier");
+    lua_pushcfunction(L, LuaTimedTooltipMarkItemInteracted);           lua_setfield(L, -2, "mark_item_interacted");
     lua_pushcfunction(L, LuaTimedTooltipSetColors);             lua_setfield(L, -2, "set_colors");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "set_font_scale_policy");
     lua_pushcfunction(L, LuaTimedTooltipSetFontScalePolicy);    lua_setfield(L, -2, "set_default_font_scale_policy");
@@ -5116,6 +5240,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaToggleButtons);                  lua_setfield(L, -2, "toggle_buttons");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonScale);    lua_setfield(L, -2, "SetDefaultToggleButtonScale");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonScale);    lua_setfield(L, -2, "set_default_toggle_button_scale");
+    lua_pushcfunction(L, LuaSetDefaultCheckboxScale);        lua_setfield(L, -2, "SetDefaultCheckboxScale");
+    lua_pushcfunction(L, LuaSetDefaultCheckboxScale);        lua_setfield(L, -2, "set_default_checkbox_scale");
+    lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "GetDefaultCheckboxScale");
+    lua_pushcfunction(L, LuaGetDefaultCheckboxScale);        lua_setfield(L, -2, "get_default_checkbox_scale");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "SetDefaultToggleButtonColors");
     lua_pushcfunction(L, LuaSetDefaultToggleButtonColors);   lua_setfield(L, -2, "set_default_toggle_button_colors");
 
@@ -5283,6 +5411,7 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushinteger(L, ImGuiKnobFlags_None);            lua_setfield(L, -2, "None");
     lua_pushinteger(L, ImGuiKnobFlags_NoInput);         lua_setfield(L, -2, "NoInput");
     lua_pushinteger(L, ImGuiKnobFlags_NoDetente);       lua_setfield(L, -2, "NoDetente");
+    lua_pushinteger(L, ImGuiKnobFlags_NoDetent);        lua_setfield(L, -2, "NoDetent");
     lua_pushinteger(L, ImGuiKnobFlags_ShowTicks);       lua_setfield(L, -2, "ShowTicks");
     lua_pushinteger(L, ImGuiKnobFlags_ValueBelow);      lua_setfield(L, -2, "ValueBelow");
     lua_pushinteger(L, ImGuiKnobFlags_NoValueText);     lua_setfield(L, -2, "NoValueText");
@@ -5292,6 +5421,7 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushinteger(L, ImGuiKnobFlags_None);            lua_setfield(L, -2, "KnobFlags_None");
     lua_pushinteger(L, ImGuiKnobFlags_NoInput);         lua_setfield(L, -2, "KnobFlags_NoInput");
     lua_pushinteger(L, ImGuiKnobFlags_NoDetente);       lua_setfield(L, -2, "KnobFlags_NoDetente");
+    lua_pushinteger(L, ImGuiKnobFlags_NoDetent);        lua_setfield(L, -2, "KnobFlags_NoDetent");
     lua_pushinteger(L, ImGuiKnobFlags_ShowTicks);       lua_setfield(L, -2, "KnobFlags_ShowTicks");
     lua_pushinteger(L, ImGuiKnobFlags_ValueBelow);      lua_setfield(L, -2, "KnobFlags_ValueBelow");
     lua_pushinteger(L, ImGuiKnobFlags_NoValueText);     lua_setfield(L, -2, "KnobFlags_NoValueText");
@@ -5300,6 +5430,7 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushinteger(L, ImGuiKnobFlags_None);            lua_setfield(L, -2, "ImGuiKnobFlags_None");
     lua_pushinteger(L, ImGuiKnobFlags_NoInput);         lua_setfield(L, -2, "ImGuiKnobFlags_NoInput");
     lua_pushinteger(L, ImGuiKnobFlags_NoDetente);       lua_setfield(L, -2, "ImGuiKnobFlags_NoDetente");
+    lua_pushinteger(L, ImGuiKnobFlags_NoDetent);        lua_setfield(L, -2, "ImGuiKnobFlags_NoDetent");
     lua_pushinteger(L, ImGuiKnobFlags_ShowTicks);       lua_setfield(L, -2, "ImGuiKnobFlags_ShowTicks");
     lua_pushinteger(L, ImGuiKnobFlags_ValueBelow);      lua_setfield(L, -2, "ImGuiKnobFlags_ValueBelow");
     lua_pushinteger(L, ImGuiKnobFlags_NoValueText);     lua_setfield(L, -2, "ImGuiKnobFlags_NoValueText");
@@ -5455,6 +5586,10 @@ void InitImGeeSupport(lua_State* L) {
     lua_pushcfunction(L, LuaSetDefaultPulldownCaret);    lua_setfield(L, -2, "set_default_pulldown_caret");
 
     // 11. Directional Popup Anchoring & Menu Placement
+    lua_pushcfunction(L, LuaSetDefaultPopupAnchorGap);   lua_setfield(L, -2, "SetDefaultPopupAnchorGap");
+    lua_pushcfunction(L, LuaSetDefaultPopupAnchorGap);   lua_setfield(L, -2, "set_default_popup_anchor_gap");
+    lua_pushcfunction(L, LuaGetDefaultPopupAnchorGap);   lua_setfield(L, -2, "GetDefaultPopupAnchorGap");
+    lua_pushcfunction(L, LuaGetDefaultPopupAnchorGap);   lua_setfield(L, -2, "get_default_popup_anchor_gap");
     lua_pushcfunction(L, LuaOpenPopupAtItem);            lua_setfield(L, -2, "OpenPopupAtItem");
     lua_pushcfunction(L, LuaOpenPopupAtItem);            lua_setfield(L, -2, "open_popup_at_item");
     lua_pushcfunction(L, LuaOpenPopupAtPos);             lua_setfield(L, -2, "OpenPopupAtPos");

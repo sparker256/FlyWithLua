@@ -31,6 +31,7 @@ enum ELogType
 namespace flywithlua {
 
 void logMsg (ELogType logType, std::string message ); //Teddii: added parameter logType //void logMsg ( std::string message );
+std::string ShortenPluginPathsInMessage(const std::string& message);
 void CopyDataRefsToLua( void );
 void CopyDataRefsToXPlane( void );
 
@@ -74,6 +75,8 @@ extern int subfolder_sets_script_directory;
 extern int check_for_updates;
 extern std::string skipped_update_version;
 extern long long remind_update_after_epoch;
+extern std::string disabled_scripts_pref;
+extern std::string bundled_stubs_seeded_pref;
 extern std::string imgui_custom_font1;
 extern std::string imgui_custom_font2;
 extern std::string imgui_custom_font3;
@@ -104,6 +107,75 @@ std::vector<MacroSummary> GetMacroSummaries();
 void TriggerMacroByIndex(int index);
 void RebuildAllMacroMenus();
 int GetEffectiveMacrosPerMenu();
+
+enum class ScriptOrigin {
+    Internal = 0,
+    UserScript = 1,
+    SubfolderAddon = 2,
+    ManualRun = 3
+};
+
+struct ScriptCommandInfo {
+    std::string name;
+    std::string description;
+};
+
+struct LoadedScriptSummary {
+    std::string key;
+    std::string fullPath;
+    std::string displayName;
+    std::string stubTargetPath; // Non-empty when this Scripts/ file is a run_script() launcher stub
+    ScriptOrigin origin = ScriptOrigin::UserScript;
+    int loadOrder = 0;
+    std::vector<std::string> macros;
+    std::vector<std::string> commands;
+    std::vector<ScriptCommandInfo> commandInfos;
+    int openActionMacroIndex = -1; // Switch macro or unambiguous single macro index (-1 if none)
+    bool openActionIsSwitch = false;
+    bool openActionChecked = false;
+    int visibleWindowCount = 0;
+    int totalWindowCount = 0;
+    bool persistentDisabled = false; // True when script is marked disabled in settings (fwl_prefs.ini)
+    bool runningOnce = false;        // True when loaded via Run Once (will return to Skipped / Disabled on next reload)
+};
+
+struct SkippedScriptSummary {
+    std::string key;
+    std::string fullPath;
+    std::string displayName;
+    ScriptOrigin origin = ScriptOrigin::UserScript;
+    bool isSubfolder = false;
+    bool hadOpenAction = false;
+    bool isPersistent = false;
+};
+
+enum class ScriptOpenResult {
+    None = 0,
+    FocusedWindow = 1,
+    OpenedViaMacro = 2
+};
+
+std::string ResolveScriptOwnerKeyForLua(lua_State* L);
+std::vector<LoadedScriptSummary> GetLoadedScriptSummaries();
+std::vector<SkippedScriptSummary> GetSessionSkippedScripts();
+ScriptOpenResult OpenOrFocusScriptByKey(const std::string& key, std::string* outMacroName = nullptr);
+bool CloseScriptWindowsByKey(const std::string& key);
+bool ExecuteRegisteredCommandOnce(const std::string& commandName);
+void LoadPersistentDisabledScriptsFromPref(const std::string& rawPref);
+void LoadBundledStubsSeededFromPref(const std::string& rawPref);
+bool SetSkippedScriptPersistent(const std::string& key, bool persistent);
+void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
+                               const std::vector<std::string>& keysToEnable,
+                               bool openIfLazy = false,
+                               const std::vector<std::string>& keysToPersistSkip = {});
+void RunSkippedScriptOnce(const std::string& key, bool openIfLazy = true);
+void SkipScriptForSessionAndReload(const std::string& key);
+void UnskipScriptForSessionAndReload(const std::string& key);
+void ClearAllSessionSkippedScriptsAndReload();
+bool IsPathInsideScriptsDir(const std::string& pathOrRel);
+std::vector<std::string> GetQuarantinedScriptPaths();
+bool MoveScriptOrSubfolderToQuarantine(const std::string& pathOrRel, std::string* outMovedDest = nullptr);
+bool ReturnQuarantinedScriptOrSubfolder(const std::string& relPath, std::string* outMovedDest = nullptr);
 }
 
 #endif

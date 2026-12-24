@@ -788,7 +788,7 @@ void FWLLuiGeeWindow::invokeLuaCallback(int fnRef, const std::string& fnName, bo
     const int status = lua_pcall(L, 3, 0, 0);
     if (status != 0) {
         const char* err = lua_tostring(L, -1);
-        std::string msg = err ? err : "unknown Lua error in LuiGee window callback";
+        std::string msg = flywithlua::ShortenPluginPathsInMessage(err ? err : "unknown Lua error in LuiGee window callback");
         flywithlua::logMsg(logToDevCon, "FlyWithLua LuiGee Window Error: " + msg);
         flywithlua::LuaIsRunning = false;
     } else if (syncDataRefs) {
@@ -1480,6 +1480,7 @@ int LuaCreateLuiGeeWindow(lua_State* L) {
         return 1;
     }
 
+    wnd->setOwnerScriptKey(flywithlua::ResolveScriptOwnerKeyForLua(L));
     RegisterManagedFloatingWindow(wnd);
 
     // Construct Lua handle proxy table with LuiGeeWindowMT metatable

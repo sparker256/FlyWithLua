@@ -116,7 +116,8 @@ public:
         flywithlua::DisableImGuiIniPersistence();
         SetWindowResizingLimits(kMinBrowserW, kMinBrowserH, kMaxBrowserW, 1400);
         SetUnscaledChrome(46, 141);
-        SetCaptureKeyboardOnMouseFocus(!IsInVR());
+        // Only capture keyboard while actively typing in the Search box -- never steal sim hotkeys on hover.
+        SetCaptureKeyboardOnMouseFocus(false);
         std::snprintf(mSearchBuf, sizeof(mSearchBuf), "%s", gPersistedSearchBuf);
         mSortCol = 0; // Always start in classic Load Order; sorting this table never mutates X-Plane's legacy menu
         mSortAscending = true;
@@ -158,7 +159,7 @@ protected:
 
     void buildInterface() override {
         const bool inVR = IsInVR();
-        SetCaptureKeyboardOnMouseFocus(!inVR);
+        SetCaptureKeyboardOnMouseFocus(false);
         mVrWheelLatch.BeginFrame(inVR);
 
         // Single-click UX fix: when the search box has keyboard focus, left-clicking any button
@@ -182,6 +183,9 @@ protected:
 
         ImFont* smallFont = flywithlua::GetFontByName("Roboto-Regular-13");
         if (!smallFont) smallFont = bodyFont;
+        ImFont* boldSmallFont = flywithlua::GetFontByName("Roboto-Bold-13");
+        if (!boldSmallFont) boldSmallFont = flywithlua::GetFontByName("Roboto-Bold-16");
+        if (!boldSmallFont) boldSmallFont = flywithlua::GetFontByName("Roboto-Bold");
 
         if (bodyFont) {
             ImGui::PushFont(bodyFont);
@@ -408,9 +412,24 @@ protected:
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f * zoom, 1.0f * zoom));
 
         if (!flywithlua::LuaIsRunning) {
-            ImGui::Badge("LUA HALTED", ImGui::ImGuiBadgeVariant_Danger);
-            ImGui::SameLine();
-            ImGui::TextDisabled("Lua engine is stopped -- click Reload Scripts below to restart.");
+            const bool userPaused = flywithlua::devcon::IsLuaPausedByUser();
+            if (userPaused) {
+                if (boldSmallFont) ImGui::PushFont(boldSmallFont);
+                ImGui::Badge("LUA PAUSED", ImGui::ImGuiBadgeVariant_Warning);
+                if (boldSmallFont) ImGui::PopFont();
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("Lua engine is paused --");
+                ImGui::SameLine(0.0f, 6.0f);
+                if (ImGui::ButtonLink("Resume Lua##MacroResumeLua")) {
+                    flywithlua::devcon::RequestResumeLua();
+                }
+                ImGui::TimedTooltip::TextMD("Resume running loaded Lua scripts right where they were paused.");
+            } else {
+                ImGui::Badge("LUA HALTED", ImGui::ImGuiBadgeVariant_Danger);
+                ImGui::SameLine();
+                ImGui::TextDisabled("Lua engine is halted -- click Reload Scripts below to restart.");
+            }
         }
 
         const ImGuiTableFlags tableFlags =

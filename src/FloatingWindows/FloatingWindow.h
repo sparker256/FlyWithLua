@@ -55,6 +55,30 @@ public:
     virtual void setClickCallback(ClickCallback /* cb */) {}
     virtual void setCloseCallback(CloseCallback /* cb */) {}
     virtual void setKeyCallback(KeyCallback /* cb */) {}
+
+    void setOwnerScriptKey(const std::string& key) { mOwnerScriptKey = key; }
+    const std::string& getOwnerScriptKey() const { return mOwnerScriptKey; }
+
+    // Visibility-managed lifecycle: once a script calls float_wnd_set_visible(),
+    // hiding the window (via command, [X] close button, or VR toggle) keeps it alive
+    // until an explicit float_wnd_destroy() (or Lua reload), while still firing
+    // float_wnd_set_onclose() on each visible -> hidden transition.
+    void markVisibilityManaged() { mKeepAliveWhenHidden = true; }
+    bool isVisibilityManaged() const { return mKeepAliveWhenHidden; }
+    void markPendingDestroy() { mPendingDestroy = true; mKeepAliveWhenHidden = false; }
+    bool isPendingDestroy() const { return mPendingDestroy; }
+    virtual bool shouldDestroyWhenHidden() const { return mPendingDestroy || !mKeepAliveWhenHidden; }
+    bool wasVisibleLastTick() const { return mWasVisibleLastTick; }
+    void setWasVisibleLastTick(bool visible) { mWasVisibleLastTick = visible; }
+    bool wasCloseReportedWhileHidden() const { return mCloseReportedWhileHidden; }
+    void setCloseReportedWhileHidden(bool reported) { mCloseReportedWhileHidden = reported; }
+
+private:
+    std::string mOwnerScriptKey;
+    bool mKeepAliveWhenHidden = false;
+    bool mPendingDestroy = false;
+    bool mWasVisibleLastTick = false;
+    bool mCloseReportedWhileHidden = false;
 };
 
 class LegacyFloatingWindow : public FloatingWindow {

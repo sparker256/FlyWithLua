@@ -159,11 +159,13 @@ Every font loaded by FlyWithLua -- `default`, `ProggyForever`, `ProggyClean`, al
 All 996 icons are exposed directly in Lua via `imgui.FA` (also aliased as `imgui.ICON_FA`) and the case-insensitive lookup helper `imgui.fa(name)`:
 
 ```lua
-if imgui.Button(imgui.FA.PLANE .. " Launch Flight") then ... end
-imgui.TextUnformatted(imgui.FA.VOLUME_UP .. " Audio   " .. imgui.FA.COG .. " Settings")
+if imgui.ButtonLink(imgui.FA.PLANE .. " Launch Flight") then ... end
+imgui.TimedTooltip.TextMD("Start the configured flight checklist.")
+
+imgui.MD.Text(imgui.FA.VOLUME_UP .. " **Audio**   " .. imgui.FA.COG .. " **Settings**")
 
 -- Case-insensitive / hyphen-tolerant lookup helper (also accepts "fa-*" or "ICON_FA_*"):
-imgui.Button(imgui.fa("plane-departure") .. " Takeoff")
+if imgui.ButtonLink(imgui.fa("plane-departure") .. " Takeoff") then ... end
 imgui.MD.Text("**Status:** " .. imgui.FA.CHECK_CIRCLE .. " Ready")
 ```
 
@@ -180,7 +182,7 @@ To explore all 996 available icons:
 - **Online gallery:** Browse the **FontAwesome 5 Free Solid** catalog at [fontawesome.com/v5/search?m=free&s=solid](https://fontawesome.com/v5/search?m=free&s=solid) -- pass any icon's web name straight to `imgui.fa("plane-departure")` or uppercase with underscores as `imgui.FA.PLANE_DEPARTURE`.
 - **In-sim autocomplete & Lua enumeration:** Type `imgui.FA.` in the Developer Console `lua>` prompt for live autocomplete, or iterate all 996 `(name, glyph)` entries in Lua with `for name, glyph in pairs(imgui.FA) do ... end`.
 
-*(Raw UTF-8 FontAwesome codepoints also work anywhere text is rendered, including `imgui.Text`, `imgui.Button`, `imgui.MD.Text`, `imgui.StyledText`, and `bubble()`.)*
+*(Raw UTF-8 FontAwesome codepoints also work anywhere text is rendered, including `imgui.Text`, `imgui.ButtonLink`, `imgui.MD.Text`, `imgui.StyledText`, and `bubble()`.)*
 
 ---
 

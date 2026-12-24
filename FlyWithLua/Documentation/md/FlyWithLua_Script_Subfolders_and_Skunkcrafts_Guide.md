@@ -5,11 +5,11 @@
 
 # FlyWithLua Script Subfolders & SkunkCrafts Updater Guide
 
-**FlyWithLua 2.9.0+ -- SkunkCrafts Updater v4.2.7+**  
+**FlyWithLua 2.9.1+ -- SkunkCrafts Updater v4.2.7+ (v4.2.23+ for Disabled/Quarantine)**  
 *Official Architecture Reference, User Guide, and Developer Best Practices*
 
 > **Date:** December 2026  
-> **Target Release:** FlyWithLua 2.9.0+ (Built against Dear ImGui 1.92.8 & ImgWindow v2.7.0)  
+> **Target Release:** FlyWithLua 2.9.1+ (Built against Dear ImGui 1.92.8 & ImgWindow v2.7.2)  
 > **Audience:** End-Users, Aircraft Developers, and Lua Script Authors  
 
 ---
@@ -120,11 +120,12 @@ Additionally, any directory whose name ends with `(disabled)` or `[disabled]` is
 If a script already exists at the root level (e.g. `Scripts/steve-cool.lua`), FlyWithLua will **not** auto-load `Scripts/steve-cool/steve-cool.lua` under Rule 1. This prevents companion data/asset subfolders that share the root script's name from accidentally double-executing.
 
 ### 4. Quarantine Recovery & Troubleshooting
-If a script in a subfolder encounters a syntax error or crashes during startup:
-* FlyWithLua replicates the subfolder hierarchy inside `Scripts (Quarantine)/` before moving the offending script.
-* **First-Time Installation Check:** If an addon script is quarantined upon first install, always inspect `Log.txt` or `FlyWithLua_Debug.txt`. Because the script now resides 1 level deeper in the filesystem, legacy scripts that hardcode relative paths (e.g. `../../../../`) may fail to find external scenery or assets.
+If a script in a subfolder encounters a syntax error or crashes at startup or runtime:
+* Starting with v2.9.1, FlyWithLua moves the **entire 1-level subfolder** atomically into `Scripts (Quarantine)/<Subfolder>/` (preserving `skunkcrafts_updater.cfg`, user data, helper modules, and assets intact).
+* **Remote Repair While Quarantined (`SkunkCrafts Updater 4.2.23+`):** SkunkCrafts Updater `4.2.23+` scans 1-level addon subfolders across `Scripts/*/`, `Scripts (disabled)/*/`, and `Scripts (Quarantine)/*/` -- so developers can push a hotfix and users can repair a quarantined or disabled add-on in place before returning it.
+* **First-Time Installation Check:** If an addon script is quarantined upon first install, always inspect `Log.txt` or `FlyWithLua_Debug.txt`. Because the script resides 1 level deeper in the filesystem, legacy scripts that hardcode relative paths (e.g. `../../../../`) may fail to find external scenery or assets.
 * Point the script to the proper globals (`CURRENT_SCRIPT_DIRECTORY` for its own folder, or `ROOT_SCRIPT_DIRECTORY` for root `Scripts/`), or report the issue to the author for a permanent update.
-* When fixed or restored, FlyWithLua returns the script directly to its original subfolder.
+* Clicking **Return All Quarantined Scripts & Reload** in the Developer Console (or `Plugins > FlyWithLua > Return all quarantined Lua scripts`) moves the entire addon folder cleanly back to `Scripts/<Subfolder>/`.
 
 ---
 
@@ -134,9 +135,10 @@ FlyWithLua provides comprehensive globals to give script authors clean, reliable
 
 | Global Variable | Type | Behavior & Purpose |
 | :--- | :--- | :--- |
-| `SCRIPT_DIRECTORY` | String | **Dynamic by Default (Option A):** Points to the currently executing script's subfolder (with trailing slash) while loading. Automatically captured as a file-local upvalue so callbacks permanently retain their path. Restored to root `Scripts/` when startup finishes. |
+| `SCRIPT_DIRECTORY` / `SCRIPTS_DIRECTORY` | String | **Dynamic by Default (Option A):** Points to the currently executing script's subfolder (with trailing slash) while loading. Automatically captured as a file-local upvalue so callbacks permanently retain their path. Restored to root `Scripts/` when startup finishes. (`SCRIPTS_DIRECTORY` plural alias added in v2.9.1.) |
 | `ROOT_SCRIPT_DIRECTORY` | String | **Constant Static Root:** Always points strictly to `Resources/plugins/FlyWithLua/Scripts/`. Use this whenever your script needs to verify or interact with other installed scripts or root resources. |
-| `CURRENT_SCRIPT_DIRECTORY`| String | **Explicit Script Folder:** Points to the directory containing the currently running script (e.g. `.../Scripts/SGES/` for subfolders, or `.../Scripts/` for root scripts). |
+| `SCRIPTS_DISABLED_DIRECTORY` | String | **Disabled Scripts Root (v2.9.1+):** Always points to `Resources/plugins/FlyWithLua/Scripts (disabled)/` (with trailing slash). Ideal for lightweight `run_script()` launcher stubs. |
+| `CURRENT_SCRIPT_DIRECTORY`| String | **Explicit Script Folder:** Points to the directory containing the currently running script (e.g. `.../Scripts/SGES/` or `.../Scripts (disabled)/CockpitNotes/` for subfolder add-ons, or `.../Scripts/` for root scripts). |
 | `SCRIPT_SUBDIRECTORY` | String | **Relative Subfolder Path:** Contains the relative folder name with trailing slash (e.g. `"SGES/"` for subfolder scripts, or `""` for root scripts). |
 | `SYSTEM_DIRECTORY` | String | **X-Plane Root:** Points to the main X-Plane installation directory (e.g. `.../X-Plane 12/`). |
 | `PLUGIN_MAIN_DIRECTORY` | String | **FlyWithLua Root:** Points to `.../Resources/plugins/FlyWithLua/`. |

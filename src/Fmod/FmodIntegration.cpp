@@ -61,14 +61,14 @@
 // DataRef<int> fmod_studio_lo_dataref("sim/private/fmod/studio_lo");
 
 
-CustomDataRef<int> flywithlua_com1_channel_group_mute("FlyWithLua_Com1ChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_com1_channel_group_volume("FlyWithLua_Com1ChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_interior_channel_group_mute("FlyWithLua_InteriorChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_interior_channel_group_volume("FlyWithLua_InteriorChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_ui_channel_group_mute("FlyWithLua_UIChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_ui_channel_group_volume("FlyWithLua_UIChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_master_channel_group_mute("FlyWithLua_MasterChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_master_channel_group_volume("FlyWithLua_MasterChannelGroup/Volume", 1);
+CustomDataRef<int> flywithlua_com1_channel_group_mute("FlyWithLua_Com1ChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_com1_channel_group_volume("FlyWithLua_Com1ChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_interior_channel_group_mute("FlyWithLua_InteriorChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_interior_channel_group_volume("FlyWithLua_InteriorChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_ui_channel_group_mute("FlyWithLua_UIChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_ui_channel_group_volume("FlyWithLua_UIChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_master_channel_group_mute("FlyWithLua_MasterChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_master_channel_group_volume("FlyWithLua_MasterChannelGroup/Volume", 1, 1.0f);
 
 
 // FMOD Core --------------------------------------------------------------------
@@ -110,6 +110,8 @@ static decltype(&FMOD_ChannelGroup_Stop)            s_FMOD_ChannelGroup_Stop    
 static decltype(&FMOD_Channel_GetCurrentSound)      s_FMOD_Channel_GetCurrentSound   = nullptr;
 static decltype(&FMOD_Channel_GetDSPClock)          s_FMOD_Channel_GetDSPClock       = nullptr;
 static decltype(&FMOD_Channel_GetFrequency)         s_FMOD_Channel_GetFrequency      = nullptr;
+static decltype(&FMOD_Channel_SetPaused)            s_FMOD_Channel_SetPaused         = nullptr;
+static decltype(&FMOD_Channel_SetVolume)            s_FMOD_Channel_SetVolume         = nullptr;
 static decltype(&FMOD_Sound_GetLength)              s_FMOD_Sound_GetLength           = nullptr;
 static decltype(&FMOD_Sound_Release)                s_FMOD_Sound_Release             = nullptr;
 
@@ -335,6 +337,8 @@ static void resolveFmodSymbols()
     ok = assignRawSymbol(findFmodCoreSymbol("FMOD_Channel_GetCurrentSound"),   s_FMOD_Channel_GetCurrentSound)   && ok;
     ok = assignRawSymbol(findFmodCoreSymbol("FMOD_Channel_GetDSPClock"),       s_FMOD_Channel_GetDSPClock)       && ok;
     ok = assignRawSymbol(findFmodCoreSymbol("FMOD_Channel_GetFrequency"),      s_FMOD_Channel_GetFrequency)      && ok;
+    assignRawSymbol(findFmodCoreSymbol("FMOD_Channel_SetPaused"),              s_FMOD_Channel_SetPaused);
+    assignRawSymbol(findFmodCoreSymbol("FMOD_Channel_SetVolume"),              s_FMOD_Channel_SetVolume);
     ok = assignRawSymbol(findFmodCoreSymbol("FMOD_Sound_GetLength"),           s_FMOD_Sound_GetLength)           && ok;
     ok = assignRawSymbol(findFmodCoreSymbol("FMOD_Sound_Release"),             s_FMOD_Sound_Release)             && ok;
 
@@ -356,9 +360,11 @@ namespace fmodint {
 
 struct FmodSoundsStructure
 {
-    std::string filename;
-    int         index{};
-    FMOD_SOUND* sound = nullptr;
+    std::string   filename;
+    int           index{};
+    FMOD_SOUND*   sound       = nullptr;
+    float         gain        = 1.0f;
+    FMOD_CHANNEL* lastChannel = nullptr;
 };
 
 static std::vector<FmodSoundsStructure> FmodSounds;
@@ -487,6 +493,16 @@ static int PlaySoundOnBus(lua_State* L, const char* funcName, FMOD_CHANNELGROUP*
         XPLMDebugString(msg.c_str());
     }
 
+    float effectiveGain = entry.gain;
+    if (lua_gettop(L) >= 2 && lua_isnumber(L, 2))
+    {
+        effectiveGain = static_cast<float>(lua_tonumber(L, 2));
+        if (effectiveGain < 0.0f)
+        {
+            effectiveGain = 0.0f;
+        }
+    }
+
     try
     {
         if (channelGroup != nullptr && fmod_system_sdk != nullptr
@@ -502,8 +518,26 @@ static int PlaySoundOnBus(lua_State* L, const char* funcName, FMOD_CHANNELGROUP*
             }
 
             FMOD_CHANNEL* flywithlua_channel_pointer = nullptr;
-            fwl_result = s_FMOD_System_PlaySound(fmod_system_sdk, entry.sound, channelGroup, false, &flywithlua_channel_pointer);
-            fmod_error_handler(__FILE__, __LINE__-1, fwl_result);
+            const bool canApplyPerChannelGain = (s_FMOD_Channel_SetVolume != nullptr && s_FMOD_Channel_SetPaused != nullptr);
+            if (canApplyPerChannelGain)
+            {
+                // Start paused, apply per-sound gain, then unpause so there is zero full-volume pop.
+                fwl_result = s_FMOD_System_PlaySound(fmod_system_sdk, entry.sound, channelGroup, true, &flywithlua_channel_pointer);
+                fmod_error_handler(__FILE__, __LINE__-1, fwl_result);
+                if (flywithlua_channel_pointer != nullptr)
+                {
+                    fwl_result = s_FMOD_Channel_SetVolume(flywithlua_channel_pointer, effectiveGain);
+                    fmod_error_handler(__FILE__, __LINE__-1, fwl_result);
+                    fwl_result = s_FMOD_Channel_SetPaused(flywithlua_channel_pointer, false);
+                    fmod_error_handler(__FILE__, __LINE__-1, fwl_result);
+                }
+            }
+            else
+            {
+                fwl_result = s_FMOD_System_PlaySound(fmod_system_sdk, entry.sound, channelGroup, false, &flywithlua_channel_pointer);
+                fmod_error_handler(__FILE__, __LINE__-1, fwl_result);
+            }
+            entry.lastChannel = flywithlua_channel_pointer;
         }
     }
     catch (exception const& e)
@@ -513,6 +547,54 @@ static int PlaySoundOnBus(lua_State* L, const char* funcName, FMOD_CHANNELGROUP*
         return 0;
     }
 
+    return 0;
+}
+
+
+static int LuaSetFmodSoundGain(lua_State* L)
+{
+    if (!lua_isnumber(L, 1) || !lua_isnumber(L, 2))
+    {
+        flywithlua::logMsg(logToDevCon, "FlyWithLua Error: set_fmod_sound_gain(index, gain) expects two numeric arguments.");
+        return 0;
+    }
+    const int soundIdx = static_cast<int>(lua_tointeger(L, 1));
+    float gain = static_cast<float>(lua_tonumber(L, 2));
+    if (gain < 0.0f)
+    {
+        gain = 0.0f;
+    }
+
+    if (FmodSounds.empty())
+    {
+        flywithlua::logMsg(logToDevCon, "FlyWithLua Error: set_fmod_sound_gain() No FMOD sounds loaded.");
+        return 0;
+    }
+    if ((soundIdx < 0) || (soundIdx >= static_cast<int>(FmodSounds.size())))
+    {
+        flywithlua::logMsg(logToDevCon, "FlyWithLua Error: set_fmod_sound_gain() FMOD sound index out of range.");
+        return 0;
+    }
+
+    FmodSoundsStructure& entry = FmodSounds[static_cast<size_t>(soundIdx)];
+    entry.gain = gain;
+
+    // If this sound is currently playing on its last FMOD channel (verified via GetCurrentSound
+    // so recycled channels belonging to other sounds are never touched), update its live volume too.
+    if (entry.lastChannel != nullptr && entry.sound != nullptr &&
+        s_FMOD_Channel_GetCurrentSound != nullptr && s_FMOD_Channel_SetVolume != nullptr)
+    {
+        FMOD_SOUND* currentSound = nullptr;
+        if (s_FMOD_Channel_GetCurrentSound(entry.lastChannel, &currentSound) == FMOD_OK &&
+            currentSound == entry.sound)
+        {
+            s_FMOD_Channel_SetVolume(entry.lastChannel, gain);
+        }
+        else
+        {
+            entry.lastChannel = nullptr;
+        }
+    }
     return 0;
 }
 
@@ -734,6 +816,7 @@ void setMasterMute(bool mute_master_channel_group)
 void RegisterFmodFunctionsToLua(lua_State* L)
 {
     lua_register(L, "load_fmod_sound", LuaLoadFmodSound);
+    lua_register(L, "set_fmod_sound_gain", LuaSetFmodSoundGain);
 
     lua_register(L, "play_sound_on_com1_bus", LuaPlaySoundOnCom1Bus);
     lua_register(L, "stop_sound_on_com1_bus", LuaStopSoundOnCom1Bus);
@@ -903,6 +986,7 @@ int fmod_uninitialize()
         snprintf(buf4, sizeof(buf4), "FlyWithLua Info: fmod_uninitialize() FmodSounds.size =  %d\n", int(FmodSounds.size()));
         XPLMDebugString(buf4);
         for (auto& entry : FmodSounds) {
+            entry.lastChannel = nullptr;
             if (entry.sound != nullptr) {
                 if (s_FMOD_Sound_Release != nullptr) {
                     s_FMOD_Sound_Release(entry.sound);
@@ -1036,6 +1120,7 @@ void deinitFmodSupport() {
     safe_stop_cg(flywithlua_master_channel_group);
 
     for (auto& entry : FmodSounds) {
+        entry.lastChannel = nullptr;
         if (entry.sound != nullptr) {
             if (s_FMOD_Sound_Release != nullptr) {
                 s_FMOD_Sound_Release(entry.sound);
