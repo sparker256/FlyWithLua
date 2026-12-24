@@ -61,14 +61,14 @@
 // DataRef<int> fmod_studio_lo_dataref("sim/private/fmod/studio_lo");
 
 
-CustomDataRef<int> flywithlua_com1_channel_group_mute("FlyWithLua_Com1ChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_com1_channel_group_volume("FlyWithLua_Com1ChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_interior_channel_group_mute("FlyWithLua_InteriorChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_interior_channel_group_volume("FlyWithLua_InteriorChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_ui_channel_group_mute("FlyWithLua_UIChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_ui_channel_group_volume("FlyWithLua_UIChannelGroup/Volume", 1);
-CustomDataRef<int> flywithlua_master_channel_group_mute("FlyWithLua_MasterChannelGroup/Mute", 1);
-CustomDataRef<float> flywithlua_master_channel_group_volume("FlyWithLua_MasterChannelGroup/Volume", 1);
+CustomDataRef<int> flywithlua_com1_channel_group_mute("FlyWithLua_Com1ChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_com1_channel_group_volume("FlyWithLua_Com1ChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_interior_channel_group_mute("FlyWithLua_InteriorChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_interior_channel_group_volume("FlyWithLua_InteriorChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_ui_channel_group_mute("FlyWithLua_UIChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_ui_channel_group_volume("FlyWithLua_UIChannelGroup/Volume", 1, 1.0f);
+CustomDataRef<int> flywithlua_master_channel_group_mute("FlyWithLua_MasterChannelGroup/Mute", 1, 0);
+CustomDataRef<float> flywithlua_master_channel_group_volume("FlyWithLua_MasterChannelGroup/Volume", 1, 1.0f);
 
 
 // FMOD Core --------------------------------------------------------------------

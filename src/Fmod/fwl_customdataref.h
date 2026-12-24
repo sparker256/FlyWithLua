@@ -17,8 +17,8 @@ protected:
     bool writtable = false;
     T value = T();
 public:
-    CustomDataRef(const string &path, bool writtable_p) :
-        xpPath(path), writtable(writtable_p)
+    CustomDataRef(const string &path, bool writtable_p, T initialValue = T()) :
+        xpPath(path), writtable(writtable_p), value(initialValue)
     {
     }
 
