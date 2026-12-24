@@ -2281,14 +2281,14 @@ protected:
 
                         if (s.macros.size() == 1) {
                             addGap();
-                            st << "**Macro:** <b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
-                               << escapeMd(s.macros[0], false) << "</pill></b>";
+                            st << "**Macro:** <big><b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
+                               << escapeMd(s.macros[0], false) << "</pill></b></big>";
                         } else if (s.macros.size() > 1) {
                             addGap();
                             st << "**Macros:**";
                             for (const auto& m : s.macros) {
-                                st << " <b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
-                                   << escapeMd(m, false) << "</pill></b>";
+                                st << " <big><b><pill bg=" << macroPillBg << " fg=#FFFFFF>"
+                                   << escapeMd(m, false) << "</pill></b></big>";
                             }
                         }
 
@@ -2306,7 +2306,7 @@ protected:
                                 st << "| Command | Description |\n| :--- | :--- |";
                                 for (size_t ci = 0; ci < showN; ++ci) {
                                     const auto& c = s.commandInfos[ci];
-                                    st << "\n| <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(c.name, true) << "</badge> | ";
+                                    st << "\n| <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(c.name, true) << "</badge></big> | ";
                                     if (!c.description.empty()) {
                                         st << "<color=" << cmdDescColor << "><b>" << escapeMd(c.description, true) << "</b></color>";
                                     }
@@ -2319,7 +2319,7 @@ protected:
                                 addGap();
                                 st << "**Commands:**";
                                 for (size_t ci = 0; ci < showN; ++ci) {
-                                    st << "\n* <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge>";
+                                    st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commandInfos[ci].name, false) << "</badge></big>";
                                 }
                                 if (s.commandInfos.size() > showN) {
                                     st << "\n* *...and " << (s.commandInfos.size() - showN) << " more*";
@@ -2330,7 +2330,7 @@ protected:
                             st << "**Commands:**";
                             const size_t showN = std::min<size_t>(s.commands.size(), 12);
                             for (size_t ci = 0; ci < showN; ++ci) {
-                                st << "\n* <badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge>";
+                                st << "\n* <big><badge bg=#273952 fg=#E6F1FF mono>" << escapeMd(s.commands[ci], false) << "</badge></big>";
                             }
                             if (s.commands.size() > showN) {
                                 st << "\n* *...and " << (s.commands.size() - showN) << " more*";
@@ -2937,7 +2937,7 @@ protected:
                                                         if (!cd.empty()) {
                                                             rtip << "<color=#881337><b>" << escTipMd(cd) << "</b></color>\n\n";
                                                         }
-                                                        rtip << "<badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cn) << "</badge>";
+                                                        rtip << "<big><badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cn) << "</badge></big>";
                                                         ImGui::TimedTooltip::TextMD("%s", rtip.str().c_str());
 
                                                         ImGui::SameLine(0.0f, 0.0f);
@@ -2949,7 +2949,7 @@ protected:
                                                             }
                                                             ImGui::TableSetColumnIndex(1);
                                                         }
-                                                        if (monoFont) ImGui::PushFont(monoFont, 14.0f);
+                                                        if (monoFont) ImGui::PushFont(monoFont, 17.0f);
                                                         ImGui::Badge(cn.c_str(), cmdBadgeBg, &cmdBadgeFg);
                                                         if (monoFont) ImGui::PopFont();
 
@@ -3031,7 +3031,7 @@ protected:
                                             if (!cmdDesc.empty()) {
                                                 ctip << "<color=#881337><b>" << escTipMd(cmdDesc) << "</b></color>\n\n";
                                             }
-                                            ctip << "<badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cmdName) << "</badge>";
+                                            ctip << "<big><badge bg=#273952 fg=#E6F1FF mono>" << escTipMd(cmdName) << "</badge></big>";
                                             ImGui::TimedTooltip::TextMD("%s", ctip.str().c_str());
                                             needSameLine = true;
                                         }
@@ -3339,6 +3339,7 @@ protected:
                             gPendingScriptAction = PendingScriptAction::ApplySessionChanges;
                             if (needsReload) {
                                 gWantReopenScriptsPopover = true;
+                                ImGui::CloseCurrentPopup();
                             }
                             mPendingSkipKeys.clear();
                             mPendingEnableKeys.clear();
