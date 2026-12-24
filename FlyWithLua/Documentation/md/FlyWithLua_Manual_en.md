@@ -7,8 +7,8 @@
 
 <img src="../images/manual/FlyWithLua_logo.jpg" align="right" width="270" alt="FlyWithLua Logo" nocaption />
 
-**Version:** FlyWithLua NG+ v2.9.0 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
-**Updated:** December 10, 2026  
+**Version:** FlyWithLua NG+ v2.9.1 (X-Plane 12 & X-Plane 11 -- macOS, Linux, Windows)  
+**Updated:** December 23, 2026  
 **Authors:** Carsten Lynker & William R. Good *(with contributions from Steven L. Goldberg and the FlyWithLua community)*
 
 **Companion Guides Included in `FlyWithLua/Documentation/Guides/`:**
@@ -347,18 +347,19 @@ A string containing the directory separator of the current OS.
 #### 2.1.22 `SYSTEM_DIRECTORY`
 The complete OS-specific path to the X-Plane root directory with trailing slash.
 
-#### 2.1.23 `SCRIPT_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
-`SCRIPT_DIRECTORY` holds the complete OS-specific path to the script's directory, ending with a directory separator. For example, to write a file named `my_info.txt` into the script's folder (instead of X-Plane's main directory), use:
+#### 2.1.23 `SCRIPT_DIRECTORY, SCRIPTS_DIRECTORY, SCRIPTS_DISABLED_DIRECTORY, ROOT_SCRIPT_DIRECTORY, CURRENT_SCRIPT_DIRECTORY, and SCRIPT_SUBDIRECTORY`
+`SCRIPT_DIRECTORY` (and its plural alias `SCRIPTS_DIRECTORY`, added in v2.9.1) holds the complete OS-specific path to the script's directory, ending with a directory separator. For example, to write a file named `my_info.txt` into the script's folder (instead of X-Plane's main directory), use:
 
 `infofile = io.open(SCRIPT_DIRECTORY .. "my_info.txt", "w")`
 
-Starting with version 2.9.0 (1-level script subfolders inside `Scripts/`), three companion globals are also predefined:
+Starting with version 2.9.0 / 2.9.1 (1-level script subfolders and launcher stubs), four companion globals are also predefined:
 
 - `ROOT_SCRIPT_DIRECTORY` -- Always points to the root `Resources/plugins/FlyWithLua/Scripts/` folder (with trailing separator).
-- `CURRENT_SCRIPT_DIRECTORY` -- Always points to the directory containing the currently loading script (either `Scripts/` or `Scripts/<Subfolder>/`).
-- `SCRIPT_SUBDIRECTORY` -- The 1-level subfolder name (e.g. `"MyAddon"`), or `""` for scripts directly in `Scripts/`.
+- `SCRIPTS_DISABLED_DIRECTORY` *(v2.9.1+)* -- Always points to `Resources/plugins/FlyWithLua/Scripts (disabled)/` (with trailing separator).
+- `CURRENT_SCRIPT_DIRECTORY` -- Always points to the directory containing the currently loading script (either `Scripts/`, `Scripts/<Subfolder>/`, or `Scripts (disabled)/<Subfolder>/` when loaded via `run_script()`).
+- `SCRIPT_SUBDIRECTORY` -- The 1-level subfolder name (e.g. `"MyAddon/"`), or `""` for root-level scripts.
 
-When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` is automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
+When `SubfolderSetsScriptDirectory = 1` in `fwl_prefs.ini` (the default), `SCRIPT_DIRECTORY` and `SCRIPTS_DIRECTORY` are automatically scoped to `CURRENT_SCRIPT_DIRECTORY` while each subfolder script executes, so existing scripts that load local assets via `SCRIPT_DIRECTORY .. "asset.png"` work seamlessly inside subfolders. Helper sub-scripts loaded via `dofile()` from inside a script subfolder (such as `dofile(SCRIPT_DIRECTORY .. "sub_scripts/helper.lua")`) automatically inherit and lexically capture the same `SCRIPT_DIRECTORY`, `SCRIPTS_DIRECTORY`, `CURRENT_SCRIPT_DIRECTORY`, and `SCRIPT_SUBDIRECTORY` values, even inside callbacks executed after startup. When `SubfolderSetsScriptDirectory = 0`, `SCRIPT_DIRECTORY` always stays equal to `ROOT_SCRIPT_DIRECTORY`. See [Documentation/Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf](../Guides/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.pdf) for details.
 
 #### 2.1.24 `INTERNALS_DIRECTORY`
 The complete OS-specific path to the FlyWithLua Internals directory with trailing slash.
@@ -839,7 +840,9 @@ This is the recommended way to run standalone or disabled scripts interactively 
    - `quiet = false` -- Set `true` to suppress Developer Console output while keeping normal `Log.txt` logging.
    - `log = true` -- Writes `FlyWithLua Info: run_script() ...` entries to X-Plane's `Log.txt` (default `true`).
 
-Returns `true` if the script ran cleanly, or `false, reason` (`"already loaded"`, `"file not found"`, or the Lua error string). Even when `force = true` or raw `dofile()` is used, `add_macro()`, `add_ATC_macro()`, and `create_command()` update matching names in place to avoid duplicate menu items or double-fired command callbacks.
+Returns `true` if the script ran cleanly, or `false, reason` (`"already loaded"`, `"file not found"`, `"recursive run_script() call detected"`, or the Lua error string). Even when `force = true` or raw `dofile()` is used, `add_macro()`, `add_ATC_macro()`, and `create_command()` update matching names in place to avoid duplicate menu items or double-fired command callbacks.
+
+When called from a lightweight launcher stub in `Scripts/` (for example `local ok, err = run_script(SCRIPTS_DISABLED_DIRECTORY .. "CockpitNotes/CockpitNotes.lua")`), `run_script()` automatically scopes `CURRENT_SCRIPT_DIRECTORY` / `SCRIPT_DIRECTORY` to the target subfolder, attributes registered macros, commands, and windows cleanly to the stub, and promotes subfolder-targeted stubs into the Developer Console's **Subfolder Addons** section.
 
 ```lua
 -- Run a demo script once per session (relative to FlyWithLua/)
@@ -1285,16 +1288,30 @@ This function loads a sound file into the sound system table and gives back the 
 tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
 ```
 <!-- vspace-ui: 8 -->
+#### 6.1.2 `set_fmod_sound_gain( table position, gain )` *(v2.9.1+)*
+1. *table position* = The index value returned by `load_fmod_sound()`.
+2. *gain* = Linear playback volume multiplier (`0.0` = silent, `1.0` = default unity gain, values `> 1.0` amplify; negative values are clamped to `0.0`).
+
+Sets the per-sound gain for an individual FMOD sound without modifying the shared channel-group volume dataref (so other sounds playing on the same bus are unaffected). The gain is applied automatically on every subsequent `play_sound_on_*_bus()` call for that sound, and if the sound is currently playing on its active FMOD channel, its live volume is updated immediately.
+<!-- vspace-ui: 8 -->
+```lua
+tenft_wav = load_fmod_sound(SYSTEM_DIRECTORY .. "Resources/sounds/alert/10ft.wav")
+set_fmod_sound_gain(tenft_wav, 0.35)
+play_sound_on_ui_bus(tenft_wav)
+```
+<!-- vspace-ui: 8 -->
 ### 6.2 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.2.1 `play_sound_on_com1_bus(table position )`
+#### 6.2.1 `play_sound_on_com1_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override for this play call. If omitted, uses the sound's stored `set_fmod_sound_gain()` level (default `1.0`).
 
 This function plays a sound file on com1 bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
 ```lua
 play_sound_on_com1_bus(tenft_wav)
+play_sound_on_com1_bus(tenft_wav, 0.5) -- optional per-play gain override
 ```
 <!-- vspace-ui: 8 -->
 ### 6.3 Stopping sounds
@@ -1315,8 +1332,9 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua Com1 channel gro
 ### 6.6 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.6.1 `play_sound_on_interior_bus(table position )`
+#### 6.6.1 `play_sound_on_interior_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on interior bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -1342,8 +1360,9 @@ This the dataref that FlyWithLua creates to mute the FlyWithLua channel group so
 ### 6.10 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.10.1 `play_sound_on_ui_bus(table position )`
+#### 6.10.1 `play_sound_on_ui_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on ui bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -1369,8 +1388,9 @@ This is the dataref that FlyWithLua creates to mute the FlyWithLua UI channel gr
 ### 6.14 Using the sounds from the sound table
 After you filled the sound system table with sound files you can use the sounds by using these functions:
 
-#### 6.14.1 `play_sound_on_master_bus(table position )`
+#### 6.14.1 `play_sound_on_master_bus( table position [, gain] )`
 1. *table position* = The index value, where your sound is stored into the sound system table. Index values starts from 0 (Zero).
+2. *gain* *(optional, v2.9.1+)* = One-shot linear playback gain override (defaults to the sound's `set_fmod_sound_gain()` value, or `1.0`).
 
 This function plays a sound file on master bus at the given index. This is an example:
 <!-- vspace-ui: 8 -->
@@ -2636,8 +2656,9 @@ Starting with version 2.9.0, FlyWithLua ships with a native **Developer Console*
 
 - **Live Log & Filtering:** View FlyWithLua info, warnings, errors (with full `script:line` details), `print()` output, and direct `console_print()` output in real time with severity toggles, live text search, script-reload dividers, and selectable copy-to-clipboard lines. Scripts can also open or query the console programmatically with `open_console_window()`, `close_console_window()`, and `is_console_window_open()` (Sections 2.2.36-2.2.37).
 - **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `obj:method` via metatable `__index`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
-- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine) and return quarantined scripts with one click directly from the console's Quarantine menu.
-- **Run File Browser (`Run File`):** Open an in-cockpit modal Lua file browser (with 1-click folder presets for `Scripts (disabled)/`, the FlyWithLua folder, and the X-Plane root folder, plus a **`/`** shortcut or clickable **`Path:`** bar to jump straight to any OS path) to pick and execute any `.lua` or `.fwl` script safely via `run_script()` (Section 2.2.55) -- preventing accidental double-loads of already-running scripts and reporting any registered macros or commands right in the console. Works cleanly in both 2D and VR.
+- **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine), inspect quarantined scripts and subfolder add-ons (badged `[S]` or `[A]`), and return all quarantined items back to `Scripts/` with an immediate reload in one click directly from the console's Quarantine menu.
+- **Run File Browser (`Run File`):** Open an in-cockpit modal Lua file browser (with 1-click folder presets for `Scripts (disabled)/`, `Scripts/`, the FlyWithLua folder, and the X-Plane root folder, plus a **`/`** shortcut or clickable **`Path:`** bar to jump straight to any OS path) to pick and execute any `.lua` or `.fwl` script safely via `run_script()` (Section 2.2.55) -- preventing accidental double-loads of already-running scripts and reporting any registered macros or commands right in the console. Works cleanly in both 2D and VR.
+- **Loaded Scripts Manager (`Scripts (N)`, v2.9.1+):** Inspect every loaded script grouped by origin (`[S] Scripts/`, nested `[S] / [A] Subfolder Addons`, `[M] Run Manually`, `[I] Internals/`, and `Skipped / Disabled`), hover any row for a full inspector card showing its registered macros, commands, launcher target, and live window state, trigger `Open` / `Close` / `Off` / `Run` or pick from a script's `Cmds` dropdown directly, and uncheck scripts to skip them for the current session -- or check **Remember across restarts** to persist `DisabledScripts` in `fwl_prefs.ini` without moving or renaming any files on disk. Skipped scripts can be re-enabled in place (`Load` / `Load & Open` / `Load All`) without disturbing other running scripts.
 
 Version 2.9.0 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.
 
@@ -2790,6 +2811,11 @@ From the X-Plane menu click on Plugins > FlyWithLua > Reload all Lua script file
 
 Lua will stop and also create a FlyWithLua_Debug.txt file that hopefully you can now see your issue in the Dev Console.
 
+**Whole-Folder Subfolder Add-on & Launcher Stub Quarantine (v2.9.1+):**
+- When a script inside a 1-level addon subfolder (`Scripts/<Subfolder>/`) fails at startup or runtime, FlyWithLua moves the **entire subfolder** atomically into `Scripts (Quarantine)/<Subfolder>/` -- preserving `skunkcrafts_updater.cfg`, user data (`notes/`, preferences), helper modules, and assets so **SkunkCrafts Updater 4.2.23+** can still detect and remotely repair the quarantined add-on in place. Clicking **Return All Quarantined Scripts & Reload** moves the entire folder cleanly back to `Scripts/<Subfolder>/`.
+- When a script launched by a `Scripts/` launcher stub (such as bundled `ImGui_LuiGee_Demo.lua` or `CockpitNotes.lua`) fails, only the 1 KB launcher stub is moved to `Scripts (Quarantine)/`, keeping the canonical files untouched in `Scripts (disabled)/` for updates.
+- Core `Internals/` and `Modules/` files are never quarantined; on a runtime error inside a helper, FlyWithLua walks up the Lua call stack to quarantine the calling script inside `Scripts/`.
+
 ---
 
 ## 23. fwl_prefs.ini file
@@ -2817,6 +2843,14 @@ SubfolderSetsScriptDirectory = 1
 
 ;CheckForUpdates = 0 Disabled  = 1 Enabled (startup SkunkCrafts update check)
 CheckForUpdates = 1
+
+;Scripts persistently disabled via Developer Console -> Scripts -> Remember across restarts (v2.9.1+)
+;Files remain untouched on disk; deleted files are pruned automatically on reload.
+;DisabledScripts = MyScript.lua, MyAddon/MyAddon.lua
+
+;Bundled Scripts (disabled)/ launcher stubs already seeded once into Scripts/ (v2.9.1+)
+;Deleting a seeded stub from Scripts/ is permanently respected across restarts and updates.
+;BundledStubsSeeded = ImGui_LuiGee_Demo.lua, CockpitNotes.lua
 
 ;Default baked sizes for bundled/custom ImGui fonts (pixels)
 ImguiFontSize1 = 13

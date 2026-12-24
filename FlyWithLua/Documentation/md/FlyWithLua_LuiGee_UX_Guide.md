@@ -1265,11 +1265,11 @@ end
 
 ## 12. Bundled Demonstration Scripts & Add-ons
 
-FlyWithLua includes production-grade example scripts and turnkey add-ons pre-installed in `FlyWithLua/Scripts/`:
+FlyWithLua includes production-grade example scripts and turnkey add-ons stored canonically in `FlyWithLua/Scripts (disabled)/`. On first boot, FlyWithLua seeds lightweight 1 KB `run_script()` launcher stubs in `FlyWithLua/Scripts/` for the primary showcase (`ImGui_LuiGee_Demo.lua`) and `CockpitNotes` (`CockpitNotes.lua`) so they are immediately discoverable -- and if you prefer to keep `Scripts/` completely clean, simply delete either stub (FlyWithLua remembers via `BundledStubsSeeded` in `fwl_prefs.ini` and will never recreate it, while still keeping the canonical copies updated in `Scripts (disabled)/`).
 
 ### 1. `ImGui_LuiGee_Demo.lua` (Visual Feature Showcase & Live Manual Launcher)
-Pre-installed in `FlyWithLua/Scripts/` (built on `create_luigee_window` in `"panel"` mode) and registered under `Plugins > FlyWithLua > FlyWithLua Macros`:
-- **`ImGui LuiGee Demo (Modern UI)`** (`FlyWithLua/LuiGee/toggle`) -- Interactive 6-tab widget & extension sandbox (from `Scripts/ImGui_LuiGee_Demo.lua`).
+Stored canonically in `FlyWithLua/Scripts (disabled)/ImGui_LuiGee_Demo.lua` (launched on first install via the deletable `Scripts/ImGui_LuiGee_Demo.lua` stub, built on `create_luigee_window` in `"panel"` mode, and registered under `Plugins > FlyWithLua > FlyWithLua Macros`):
+- **`ImGui LuiGee Demo (Modern UI)`** (`FlyWithLua/LuiGee/toggle`) -- Interactive 6-tab widget & extension sandbox.
 - **`ImGui Interactive Showcase`** (`FlyWithLua/ImGee/toggle_demo`, command-only) -- Opens the built-in 8-tab ImGee Interactive Showcase window.
 - **Live LuiGee User Guide** (click **User Guide** in the demo, or bind `FlyWithLua/LuiGee/toggle_guide`) -- Opens this illustrated UX Guide live inside X-Plane via `imgui.DocWindow.Create`.
 
@@ -1287,10 +1287,10 @@ A clean ~130-line reference example in `FlyWithLua/Scripts (disabled)/` demonstr
 - Drives all 8 X-Plane sound channels (`MSTR`, `ACFEXT`, `ACFINT`, `PILOT`, `COPILOT`, `RADIO`, `ENVIRO`, `UI`) -- plus automatic **SimCoders REP** wind-volume detection when installed -- using `imgui.DimmerKnob` rotary dials with 2-step `OFF` mute detents, `2%` smooth wheel/VR gliding, double-click reset, and `TimedTooltip` Markdown descriptions.
 
 ### 3. `CockpitNotes` Add-on (`CockpitNotes.lua`)
-A full-featured, professional in-cockpit notes and briefing pad located in `FlyWithLua/Scripts/CockpitNotes/`:
+A full-featured, professional in-cockpit notes and briefing pad stored canonically in `FlyWithLua/Scripts (disabled)/CockpitNotes/` (launched on first install via the deletable `Scripts/CockpitNotes.lua` stub, and independently updatable in place by SkunkCrafts Updater `4.2.23+`):
 - **Three Workflow Modes:** Fullscreen **Write**, side-by-side **Split**, and distraction-free flight **Preview**.
 - **Tactile Canvas Font Zoom:** Range from 50% to 200% with exact 1-point quantum steppers, mouse wheel adjust, and 1-click A/B toggle back to 100% baseline.
-- **Dedicated Multi-Note Storage:** Automatic file persistence in `FlyWithLua/Scripts/CockpitNotes/notes/` with active note file selection, manual Finder file discovery, and instant new note creation.
+- **Dedicated Multi-Note Storage:** Automatic file persistence in its `notes/` directory (resolved via `CURRENT_SCRIPT_DIRECTORY`) with active note file selection, manual Finder file discovery, and instant new note creation.
 - **Flight Operations Checklists:** Rapid task insertion and formatting using verify-and-execute `- [ ]` syntax.
 - **Aviation Quick Templates:** Pre-configured templates for ATIS copy pads, IFR CRAFT clearances, pre-flight checklists, and flight diversion briefings.
 - **About Dialog:** Live Markdown-rendered documentation and credits.
