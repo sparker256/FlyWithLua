@@ -2625,7 +2625,8 @@ protected:
                                                  const char* originBadgeLbl = nullptr,
                                                  const ImVec4& originBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
                                                  const char* subBadgeLbl = nullptr,
-                                                 const ImVec4& subBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f)) {
+                                                 const ImVec4& subBadgeBg = ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                                 const char* sectionDescMd = nullptr) {
                         if (drewFirstSection) {
                             ImGui::Dummy(ImVec2(0.0f, 5.0f));
                         }
@@ -2659,6 +2660,14 @@ protected:
                         const bool hov = ImGui::IsItemHovered();
                         if (hov) {
                             ImGui::Detail::SetActiveMouseCursor(ImGuiMouseCursor_Hand);
+                        }
+                        if (sectionDescMd && *sectionDescMd) {
+                            std::ostringstream secTip;
+                            secTip << "**" << title << "** (" << count << ")\n\n"
+                                   << sectionDescMd << "\n\n"
+                                   << (isOpen ? "*Click to hide these scripts from the list.*"
+                                              : "*Click to show these scripts in the list.*");
+                            ImGui::TimedTooltip::TextMD("%s", secTip.str().c_str());
                         }
                         ImDrawList* dl = ImGui::GetWindowDrawList();
                         dl->AddRectFilled(pMin, pMax, hov ? bandBgHov : bandBg, 3.0f);
@@ -3058,7 +3067,9 @@ protected:
                             const ImVec4 addonsBadgeBg(0.427f, 0.157f, 0.851f, 1.0f);
                             drawSectionHeader("SecScripts", "Scripts/", scriptsSec.size() + addonsSec.size(), mSecScriptsOpen,
                                               secAccent, secBg, secBgHov, &secTopY,
-                                              nullptr, nullptr, nullptr, "S", scriptsBadgeBg);
+                                              nullptr, nullptr, nullptr, "S", scriptsBadgeBg,
+                                              nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                              "Scripts currently loaded from the `Scripts/` directory (including any 1-level subfolder add-ons inside it).");
                             if (mSecScriptsOpen) {
                                 if (!scriptsSec.empty()) {
                                     drawScriptRows(scriptsSec, true);
@@ -3071,7 +3082,8 @@ protected:
                                                       IM_COL32(52, 52, 86, 155), IM_COL32(68, 66, 108, 195),
                                                       &addTopY,
                                                       nullptr, nullptr, nullptr,
-                                                      "S", scriptsBadgeBg, "A", addonsBadgeBg);
+                                                      "S", scriptsBadgeBg, "A", addonsBadgeBg,
+                                                      "Self-contained 1-level subfolder add-ons inside `Scripts/<Subfolder>/` (and launcher stubs targeting add-ons in `Scripts (disabled)/`), each supporting independent SkunkCrafts Updater configs.");
                                     if (mSecAddonsOpen) {
                                         drawScriptRows(addonsSec, true);
                                         maybeScrollExpandedSection("SecAddons", addTopY);
@@ -3084,7 +3096,9 @@ protected:
                         if (!manualSec.empty()) {
                             float secTopY = 0.0f;
                             drawSectionHeader("SecManual", "Run Manually", manualSec.size(), mSecManualOpen, secAccent, secBg, secBgHov, &secTopY,
-                                              nullptr, nullptr, nullptr, "M", ImVec4(0.059f, 0.463f, 0.431f, 1.0f));
+                                              nullptr, nullptr, nullptr, "M", ImVec4(0.059f, 0.463f, 0.431f, 1.0f),
+                                              nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                              "Scripts launched manually during this session via **Run File...** or `run_script()` (for example from `Scripts (disabled)/` or an external folder).");
                             if (mSecManualOpen) {
                                 drawScriptRows(manualSec, true);
                                 maybeScrollExpandedSection("SecManual", secTopY);
@@ -3112,7 +3126,10 @@ protected:
                                               IM_COL32(92, 68, 22, 165), IM_COL32(114, 84, 28, 205),
                                               &secTopY,
                                               "Load All", &loadAllClicked,
-                                              "Re-enable and load all skipped/disabled scripts silently in-place (also clears saved disables in `fwl_prefs.ini`).");
+                                              "Re-enable and load all skipped/disabled scripts silently in-place (also clears saved disables in `fwl_prefs.ini`).",
+                                              nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                              nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                              "Scripts currently skipped for this session or persistently disabled in `fwl_prefs.ini` (files on disk are untouched).");
                             if (loadAllClicked) {
                                 gPendingScriptAction = PendingScriptAction::ClearAllSkippedAndLoad;
                                 gPendingScriptKey.clear();
@@ -3235,7 +3252,9 @@ protected:
                             drawSectionHeader("SecInternals", "Internals/ (Core -- read-only)", internalsSec.size(), mSecInternalsOpen,
                                               ImVec4(0.72f, 0.76f, 0.82f, 0.95f),
                                               IM_COL32(46, 52, 62, 160), IM_COL32(60, 68, 82, 200),
-                                              &secTopY, nullptr, nullptr, nullptr, "I", ImVec4(0.278f, 0.333f, 0.412f, 1.0f));
+                                              &secTopY, nullptr, nullptr, nullptr, "I", ImVec4(0.278f, 0.333f, 0.412f, 1.0f),
+                                              nullptr, ImVec4(0.0f, 0.0f, 0.0f, 0.0f),
+                                              "Core FlyWithLua modules loaded automatically from `Internals/` at startup (read-only; cannot be skipped or quarantined).");
                             if (mSecInternalsOpen) {
                                 drawScriptRows(internalsSec, false);
                                 maybeScrollExpandedSection("SecInternals", secTopY);
