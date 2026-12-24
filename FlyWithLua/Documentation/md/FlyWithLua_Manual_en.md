@@ -1320,7 +1320,7 @@ play_sound_on_com1_bus(tenft_wav, 0.5) -- optional per-play gain override
 This function stops the playing of FlyWithLua Fmod sound on com1 bus.
 
 ### 6.4 Fmod Com1 Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua com1 channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.4.1 `"FlyWithLua_Com1ChannelGroup/Volume"`
 
@@ -1348,7 +1348,7 @@ play_sound_on_interior_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on interior bus.
 
 ### 6.8 Fmod Interior Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua interior channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.8.1 `"FlyWithLua_InteriorChannelGroup/Volume"`
 
@@ -1376,7 +1376,7 @@ play_sound_on_ui_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on ui bus.
 
 ### 6.12 Fmod UI Bus Volume Dataref
-This is the dataref that FlyWithLua creates to adjust the FlyWithLua UI channel group volume. It is a float and can be negative to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua UI channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.12.1 `"FlyWithLua_UIChannelGroup/Volume"`
 
@@ -1404,7 +1404,7 @@ play_sound_on_master_bus(tenft_wav)
 This function stops the playing of FlyWithLua Fmod sound on master bus.
 
 ### 6.16 Fmod Master Bus Volume Dataref
-This the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float and can be negitive to make the sound lower.
+This is the dataref that FlyWithLua creates to adjust the FlyWithLua master channel group volume. It is a float (defaults to `1.0` in v2.9.1+; values below `1.0` lower volume).
 
 #### 6.16.1 `"FlyWithLua_MasterChannelGroup/Volume"`
 
@@ -2658,7 +2658,7 @@ Starting with version 2.9.0, FlyWithLua ships with a native **Developer Console*
 - **Interactive `lua>` Prompt:** Execute Lua expressions directly inside the running VM (command `FlyWithLua/dev_console/open_prompt`), inspect DataRefs or globals, use live as-you-type autocomplete (Lua globals, `table.member`, `obj:method` via metatable `__index`, `:commands`, and XP12 DataRefs inside quotes), step through persistent command history (`Up`/`Down` in 1-line mode; clickable arrow buttons or `Alt+Up`/`Alt+Down` in **Multi** mode; or double-click any `> ...` log line to recall it), or run built-in console meta-commands such as `:reload`.
 - **Quarantine Controls:** Toggle Developer Mode (disable auto-quarantine), inspect quarantined scripts and subfolder add-ons (badged `[S]` or `[A]`), and return all quarantined items back to `Scripts/` with an immediate reload in one click directly from the console's Quarantine menu.
 - **Run File Browser (`Run File`):** Open an in-cockpit modal Lua file browser (with 1-click folder presets for `Scripts (disabled)/`, `Scripts/`, the FlyWithLua folder, and the X-Plane root folder, plus a **`/`** shortcut or clickable **`Path:`** bar to jump straight to any OS path) to pick and execute any `.lua` or `.fwl` script safely via `run_script()` (Section 2.2.55) -- preventing accidental double-loads of already-running scripts and reporting any registered macros or commands right in the console. Works cleanly in both 2D and VR.
-- **Loaded Scripts Manager (`Scripts (N)`, v2.9.1+):** Inspect every loaded script grouped by origin (`[S] Scripts/`, nested `[S] / [A] Subfolder Addons`, `[M] Run Manually`, `[I] Internals/`, and `Skipped / Disabled`), hover any row for a full inspector card showing its registered macros, commands, launcher target, and live window state, trigger `Open` / `Close` / `Off` / `Run` or pick from a script's `Cmds` dropdown directly, and uncheck scripts to skip them for the current session -- or check **Remember across restarts** to persist `DisabledScripts` in `fwl_prefs.ini` without moving or renaming any files on disk. Skipped scripts can be re-enabled in place (`Load` / `Load & Open` / `Load All`) without disturbing other running scripts.
+- **Loaded Scripts Manager (`Scripts (N)`, v2.9.1+):** Inspect every loaded script grouped by origin (`[S] Scripts/`, nested `[S] / [A] Subfolder Addons`, `[M] Run Manually`, `[I] Internals/`, and `Skipped / Disabled`), hover any row for a full inspector card showing its registered macros, commands, launcher target, and live window state, trigger `Open` / `Close` / `Off` / `Run` or pick from a script's `Cmds` dropdown directly, and uncheck scripts to skip them for the current session -- or flip a row's per-script **Keep Off** toggle to persist `DisabledScripts` in `fwl_prefs.ini` without moving or renaming any files on disk. From `Skipped / Disabled`, you can re-enable a script via its checkbox (`Apply & Reload`), toggle **Keep Off** live, or click **Run Once** to execute it for the current session only (tagged with an `ONCE` badge so it returns to skipped on the next reload).
 
 Version 2.9.0 also adds a native **Searchable Macros Browser** (command `FlyWithLua/macros/browse`), offering live search, sorting, inline switch-macro toggles (with automatic checked-state synchronization), and automatic overflow pagination for legacy `Macros` and `ATC` menus when many scripts register items.
 
@@ -2844,7 +2844,7 @@ SubfolderSetsScriptDirectory = 1
 ;CheckForUpdates = 0 Disabled  = 1 Enabled (startup SkunkCrafts update check)
 CheckForUpdates = 1
 
-;Scripts persistently disabled via Developer Console -> Scripts -> Remember across restarts (v2.9.1+)
+;Scripts persistently disabled via Developer Console -> Scripts -> Keep Off (v2.9.1+)
 ;Files remain untouched on disk; deleted files are pruned automatically on reload.
 ;DisabledScripts = MyScript.lua, MyAddon/MyAddon.lua
 

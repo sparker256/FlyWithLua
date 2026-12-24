@@ -10515,7 +10515,7 @@ bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const M
         << "--   * Just delete this stub -- FlyWithLua will remember and never put it back,\n"
         << "--     and you can still launch it anytime via:\n"
         << "--     Developer Console -> Run File... -> Scripts (disabled)/" << spec.disabledRelPath << "\n"
-        << "--   * Or uncheck it in Developer Console -> Scripts (with \"Remember\" checked)\n"
+        << "--   * Or uncheck it in Developer Console -> Scripts (with \"Keep Off\" toggled on)\n"
         << "--     to keep it off across restarts without touching files on disk.\n"
         << "-- ============================================================================\n"
         << "\n"
