@@ -3217,19 +3217,20 @@ protected:
                                             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (colW - totalW - actRightBerth));
                                         }
                                         bool isPers = sk.isPersistent;
-                                        if (isPers) {
+                                        const bool pushedKeepOffCol = isPers;
+                                        if (pushedKeepOffCol) {
                                             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.78f, 0.34f, 1.0f));
                                         }
                                         if (ImGui::ToggleButton("Keep Off##ScKeepOff", &isPers)) {
                                             flywithlua::SetSkippedScriptPersistent(sk.key, isPers);
                                         }
-                                        if (isPers) {
+                                        if (pushedKeepOffCol) {
                                             ImGui::PopStyleColor();
                                         }
                                         ImGui::TimedTooltip::TextMD(
                                             isPers
-                                                ? "**Keep Off (Marked Disabled in Settings)**\n\nStays disabled across X-Plane restarts *(script file itself is untouched)*.\n\nSlide **OFF** to switch back to session-only skip *(applies immediately)*."
-                                                : "**Keep Off (Save in Settings)**\n\nSlide **ON** to mark this script disabled in settings across X-Plane restarts *(applies immediately; script file itself is untouched)*.");
+                                                ? "**Keep Off across restarts**\n\nMarked disabled in settings so it stays off across X-Plane restarts *(script file itself is untouched)*.\n\nSlide **OFF** to switch back to session-only skip *(applies immediately)*."
+                                                : "**Keep Off across restarts**\n\nSlide **ON** to mark this script disabled in settings across X-Plane restarts *(applies immediately; script file itself is untouched)*.");
 
                                         ImGui::SameLine(0.0f, 10.0f);
                                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.66f, 0.92f));
