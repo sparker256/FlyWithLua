@@ -18,13 +18,23 @@ on:
         required: true
         default: false
         type: boolean
+      force_rebuild:
+        description: 'Force fresh 3-OS rebuild (ignore cached master build)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   preflight:
     runs-on: ubuntu-latest
+    outputs:
+      fwl_version: ${{ steps.resolve.outputs.fwl_version }}
+      need_build: ${{ steps.resolve.outputs.need_build }}
+      reuse_run_id: ${{ steps.resolve.outputs.reuse_run_id }}
     steps:
       - name: Enforce master branch only
         run: |
@@ -36,7 +46,13 @@ jobs:
       - name: Checkout master source
         uses: actions/checkout@v6
 
-      - name: Validate PLUGIN_VERSION_NO before building
+      - name: Validate PLUGIN_VERSION_NO and locate master CMake binaries
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_REBUILD: ${{ inputs.force_rebuild }}
+          TARGET_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
         run: |
           FWL_VER=$(grep '#define PLUGIN_VERSION_NO' src/FlyWithLua.cpp | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
           if [[ -z "$FWL_VER" ]]; then
@@ -44,6 +60,44 @@ jobs:
             exit 1
           fi
           echo "Validated PLUGIN_VERSION_NO: $FWL_VER"
+          echo "fwl_version=${FWL_VER}" >> "$GITHUB_OUTPUT"
+
+          if [[ "$FORCE_REBUILD" == "true" ]]; then
+            echo "Force rebuild requested -- will run fresh 3-OS CMake build."
+            echo "need_build=true" >> "$GITHUB_OUTPUT"
+            echo "reuse_run_id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          MATCHED_RUN=""
+          CANDIDATE_IDS=$(gh api "repos/${REPO}/actions/workflows/cmake.yml/runs?branch=master&head_sha=${TARGET_SHA}&status=completed&per_page=10" \
+            --jq '.workflow_runs[] | select(.conclusion == "success") | .id')
+
+          for RID in $CANDIDATE_IDS; do
+            NAMES=$(gh api "repos/${REPO}/actions/runs/${RID}/artifacts?per_page=50" \
+              --jq '[.artifacts[] | select(.expired == false) | .name] | join(" ")')
+            if [[ " $NAMES " == *" binaries-lin "* && " $NAMES " == *" binaries-win "* && " $NAMES " == *" binaries-mac "* ]]; then
+              MATCHED_RUN="$RID"
+              break
+            fi
+          done
+
+          if [[ -n "$MATCHED_RUN" ]]; then
+            echo "Reusing verified green CMake build run #${MATCHED_RUN} for master HEAD ${TARGET_SHA}."
+            echo "need_build=false" >> "$GITHUB_OUTPUT"
+            echo "reuse_run_id=${MATCHED_RUN}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          ACTIVE_RUN=$(gh api "repos/${REPO}/actions/workflows/cmake.yml/runs?branch=master&head_sha=${TARGET_SHA}&per_page=10" \
+            --jq '[.workflow_runs[] | select(.status == "in_progress" or .status == "queued")][0].id // empty')
+          if [[ -n "$ACTIVE_RUN" ]]; then
+            echo "::error::'CMake: Build and create .zip bundle' for master HEAD (${TARGET_SHA}) is still running (run #${ACTIVE_RUN}). Wait for it to finish, then re-run this workflow."
+            exit 1
+          fi
+
+          echo "::error::No completed green 'CMake: Build and create .zip bundle' run with non-expired binaries-{lin,win,mac} artifacts was found for master HEAD (${TARGET_SHA}). Wait for the master build to finish, or re-run with 'Force fresh 3-OS rebuild' checked."
+          exit 1
 
       - name: Verify gh-pages Latest depot exists when promoting first
         if: inputs.action == 'Promote Latest->Stable, then publish to Latest'
@@ -59,10 +113,12 @@ jobs:
 
   build:
     needs: [preflight]
+    if: needs.preflight.outputs.need_build == 'true'
     uses: ./.github/workflows/cmake.yml
 
   publish:
-    needs: [build]
+    needs: [preflight, build]
+    if: always() && needs.preflight.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout master
@@ -70,32 +126,69 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Assemble freshly compiled multiplatform binaries
+      - name: Assemble multiplatform binaries
         run: |
           mkdir -p FlyWithLua/lin_x64 FlyWithLua/win_x64 FlyWithLua/mac_x64
           rm -f FlyWithLua/lin_x64/.gitkeep FlyWithLua/mac_x64/.gitkeep
 
-      - name: Download Linux binary
+      - name: Download Linux binary (reused master build)
+        if: needs.preflight.outputs.need_build != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: binaries-lin
+          path: FlyWithLua/lin_x64
+          run-id: ${{ needs.preflight.outputs.reuse_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Windows binary (reused master build)
+        if: needs.preflight.outputs.need_build != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: binaries-win
+          path: FlyWithLua/win_x64
+          run-id: ${{ needs.preflight.outputs.reuse_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Mac binary (reused master build)
+        if: needs.preflight.outputs.need_build != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: binaries-mac
+          path: FlyWithLua/mac_x64
+          run-id: ${{ needs.preflight.outputs.reuse_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Linux binary (fresh rebuild)
+        if: needs.preflight.outputs.need_build == 'true'
         uses: actions/download-artifact@v8
         with:
           name: binaries-lin
           path: FlyWithLua/lin_x64
 
-      - name: Download Windows binary
+      - name: Download Windows binary (fresh rebuild)
+        if: needs.preflight.outputs.need_build == 'true'
         uses: actions/download-artifact@v8
         with:
           name: binaries-win
           path: FlyWithLua/win_x64
 
-      - name: Download Mac binary
+      - name: Download Mac binary (fresh rebuild)
+        if: needs.preflight.outputs.need_build == 'true'
         uses: actions/download-artifact@v8
         with:
           name: binaries-mac
           path: FlyWithLua/mac_x64
 
+      - name: Verify downloaded multiplatform binaries
+        run: |
+          test -s FlyWithLua/lin_x64/FlyWithLua.xpl
+          test -s FlyWithLua/win_x64/FlyWithLua.xpl
+          test -s FlyWithLua/mac_x64/FlyWithLua.xpl
+          ls -lh FlyWithLua/lin_x64/FlyWithLua.xpl FlyWithLua/win_x64/FlyWithLua.xpl FlyWithLua/mac_x64/FlyWithLua.xpl
+
       - name: Stage & stamp SkunkCrafts depot payload(s)
         env:
-          FWL_VERSION: ${{ needs.build.outputs.fwl_version }}
+          FWL_VERSION: ${{ needs.preflight.outputs.fwl_version }}
           PUBLISH_ACTION: ${{ inputs.action }}
         run: |
           chmod +x deploy/stage.sh deploy/xpdepot.py
@@ -130,8 +223,10 @@ jobs:
 
       - name: Apply atomic depot update & push gh-pages
         env:
-          FWL_VERSION: ${{ needs.build.outputs.fwl_version }}
+          FWL_VERSION: ${{ needs.preflight.outputs.fwl_version }}
           PUBLISH_ACTION: ${{ inputs.action }}
+          REUSE_RUN_ID: ${{ needs.preflight.outputs.reuse_run_id }}
+          NEED_BUILD: ${{ needs.preflight.outputs.need_build }}
         run: |
           STAGE_DEPOT_ROOT="$PWD/build/depot/depot"
           cd gh-pages-tree
@@ -196,6 +291,11 @@ jobs:
           {
             echo "### SkunkCrafts Publish Summary"
             echo "- **Selected action:** \`${PUBLISH_ACTION}\`"
+            if [[ "$NEED_BUILD" == "true" ]]; then
+              echo "- **Binary source:** Fresh 3-OS rebuild"
+            else
+              echo "- **Binary source:** Reused verified \`master\` CMake build run \`#${REUSE_RUN_ID}\`"
+            fi
             echo "- **Depot update:** ${DEPOT_RESULT}"
             echo "- **Live \`Latest\` channel version:** \`${CUR_BETA}\` (\`depot/beta\`)"
             echo "- **Live \`Stable\` channel version:** \`${CUR_REL}\` (\`depot/release\`)"
@@ -204,7 +304,7 @@ jobs:
       - name: Package Release ZIP and update Git tag
         if: inputs.create_release == true
         env:
-          FWL_VERSION: ${{ needs.build.outputs.fwl_version }}
+          FWL_VERSION: ${{ needs.preflight.outputs.fwl_version }}
         run: |
           mkdir -p build/dist
           if [[ -f FlyWithLua/skunkcrafts_updater.cfg ]]; then
@@ -222,9 +322,9 @@ jobs:
         if: inputs.create_release == true
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.build.outputs.fwl_version }}
-          name: FlyWithLua ${{ needs.build.outputs.fwl_version }}
+          tag_name: ${{ needs.preflight.outputs.fwl_version }}
+          name: FlyWithLua ${{ needs.preflight.outputs.fwl_version }}
           generate_release_notes: true
-          files: build/dist/FlyWithLua_NG+_v${{ needs.build.outputs.fwl_version }}.zip
+          files: build/dist/FlyWithLua_NG+_v${{ needs.preflight.outputs.fwl_version }}.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
