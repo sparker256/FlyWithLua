@@ -6,12 +6,12 @@ Custom_Fonts/Roboto-Light.ttf|2990696390
 Custom_Fonts/Roboto-Medium.ttf|2893460152
 Custom_Fonts/Roboto-Regular.ttf|2823813019
 Custom_Fonts/RobotoMono-Regular.ttf|2104058896
-Documentation/ChangeLog.txt|1532072903
+Documentation/ChangeLog.txt|3226167320
 Documentation/Examples/Creating a digital instrument.pdf|2701688954
 Documentation/Examples/First_Steps_Programming_FlyWithLua.pdf|1905268289
 Documentation/Examples/FlyWithLua_Checklists_Manual_EN.pdf|1333256165
 Documentation/Examples/HeliTrim_Manual_en.pdf|3741343172
-Documentation/FlyWithLua_Manual_en.pdf|53013537
+Documentation/FlyWithLua_Manual_en.pdf|2889818689
 Documentation/Guides/FlyWithLua_Dear_ImGui_Font_Guide.pdf|3037401538
 Documentation/Guides/FlyWithLua_LuiGee_UX_Guide.pdf|315049206
 Documentation/Guides/FlyWithLua_Modern_XPLM_API_Guide.pdf|962820347
@@ -120,7 +120,7 @@ Documentation/md/Ein_Arcaze_USB_ansteuern.md|1772623326
 Documentation/md/First_Steps_Programming_FlyWithLua.md|2309893328
 Documentation/md/FlyWithLua_Dear_ImGui_Font_Guide.md|3665276921
 Documentation/md/FlyWithLua_LuiGee_UX_Guide.md|3213068625
-Documentation/md/FlyWithLua_Manual_en.md|2659393496
+Documentation/md/FlyWithLua_Manual_en.md|862201667
 Documentation/md/FlyWithLua_Modern_XPLM_API_Guide.md|1532715440
 Documentation/md/FlyWithLua_Script_Subfolders_and_Skunkcrafts_Guide.md|2516680831
 Internals/EnterLineOfCode.lua|474413931
@@ -246,11 +246,11 @@ Scripts (disabled)/test xml library LuaXML.lua|907867533
 Scripts (disabled)/test.xml|2015912251
 Scripts (disabled)/test_luasocket.lua|1673275739
 fwl_prefs.ini|-1
-lin_x64/FlyWithLua.xpl|815846395
-mac_x64/FlyWithLua.xpl|3546559267
+lin_x64/FlyWithLua.xpl|3553594463
+mac_x64/FlyWithLua.xpl|3745580266
 user.exit|-1
 user.ini|-1
-win_x64/FlyWithLua.xpl|1485697305
+win_x64/FlyWithLua.xpl|2568379379
 win_x64/OpenAL32.dll|4276942547
 win_x64/glut64.dll|381975516
 win_x64/libglut-0__.dll|381975516
