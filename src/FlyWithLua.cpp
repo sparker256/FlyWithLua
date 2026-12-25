@@ -8728,6 +8728,13 @@ bool SetScriptAutoLoadDisabled(const std::string& key, bool disabled)
         if (sit != s_SessionSkippedScripts.end()) {
             sit->second.isPersistent = false;
         }
+        auto roIt = s_RunOnceRestoreSkipped.find(key);
+        if (roIt != s_RunOnceRestoreSkipped.end()) {
+            if (lit != s_LoadedScripts.end()) {
+                lit->second.origin = roIt->second.origin;
+            }
+            s_RunOnceRestoreSkipped.erase(roIt);
+        }
     }
     if (prefsChanged) {
         SavePersistentDisabledScriptsToPref();

@@ -2389,7 +2389,7 @@ protected:
                             }
                         } else if (s.runningOnce) {
                             addGap();
-                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings *(click **Reload Scripts** to unload now)*.";
+                            st << "**Running once (until next Reload Scripts)** -- stays **Disabled** in settings *(check the box to re-enable auto-load immediately, or click **Reload Scripts** to unload now)*.";
                         } else if (s.origin == flywithlua::ScriptOrigin::ManualRun) {
                             addGap();
                             st << "**Run manually (until next Reload Scripts)** -- lives outside `Scripts/` and does not auto-load on restart.";
@@ -2818,14 +2818,15 @@ protected:
                                 ImGui::AlignTextToFramePadding();
 
                                 bool enabled = (!s.persistentDisabled && !s.skipNextReloadOnce);
+                                const bool rowAllowCheckbox = allowCheckbox || s.runningOnce;
                                 const std::string rawName =
-                                    enabled ? s.displayName
-                                            : (s.skipNextReloadOnce ? (s.displayName + " (skip next)") : (s.displayName + " (off next)"));
+                                    (enabled || s.runningOnce) ? s.displayName
+                                                               : (s.skipNextReloadOnce ? (s.displayName + " (skip next)") : (s.displayName + " (off next)"));
                                 const float onceTagW = s.runningOnce
                                                            ? (ImGui::Detail::CalcCapsuleWidth("ONCE", false) + 6.0f)
                                                            : 0.0f;
                                 const float winTagW = (s.visibleWindowCount > 0) ? (ImGui::CalcTextSize("[WIN]").x + 6.0f) : 0.0f;
-                                if (allowCheckbox) {
+                                if (rowAllowCheckbox) {
                                     const float chkOverhead = std::floor(ImGui::GetFontSize() * ImGui::GetDefaultCheckboxScale()) +
                                                               ImGui::GetStyle().ItemInnerSpacing.x + 4.0f;
                                     const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - chkOverhead - onceTagW - winTagW);
@@ -2833,7 +2834,7 @@ protected:
                                     const std::string chkLabel = shownName + "###ScChk";
 
                                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2.0f, 1.0f));
-                                    const bool pushedSkipCol = !enabled;
+                                    const bool pushedSkipCol = !enabled && !s.runningOnce;
                                     if (pushedSkipCol) {
                                         ImGui::PushStyleColor(ImGuiCol_Text,
                                                               s.skipNextReloadOnce
@@ -2847,14 +2848,15 @@ protected:
                                         ImGui::PopStyleColor();
                                     }
                                     ImGui::PopStyleVar();
-                                    const std::string tipBody = buildScriptTooltipBody(s, true, enabled);
+                                    const bool useLightCard = enabled || s.runningOnce;
+                                    const std::string tipBody = buildScriptTooltipBody(s, allowCheckbox && !s.runningOnce, enabled);
                                     const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
                                     renderInspectorCardTooltip(
                                         ImGui::GetItemID(),
                                         ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered(),
                                         false, false,
                                         s.displayName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                        tipBody, pickRowTipCfg(s, enabled), enabled);
+                                        tipBody, pickRowTipCfg(s, useLightCard), useLightCard);
                                 } else {
                                     const float nameAvail = std::max(40.0f, ImGui::GetContentRegionAvail().x - onceTagW - winTagW);
                                     const std::string shownName = ellipsizeToWidth(rawName, nameAvail);
@@ -2899,12 +2901,13 @@ protected:
                                         ImGui::TextLink(shownDesc, &descCol);
                                         const bool descHov = ImGui::TimedTooltip::Detail::IsTooltipTargetItemHovered();
                                         const bool descClk = ImGui::IsItemClicked();
-                                        const std::string tipBody = buildScriptTooltipBody(s, allowCheckbox, enabled);
+                                        const bool useLightCard = enabled || s.runningOnce;
+                                        const std::string tipBody = buildScriptTooltipBody(s, allowCheckbox && !s.runningOnce, enabled);
                                         const std::string shortPath = flywithlua::ShortenPluginPathsInMessage(s.fullPath);
                                         renderInspectorCardTooltip(
                                             ImGui::GetID("##ScDescTip"), descHov, descClk, true,
                                             s.displayName, shortPath, s.origin, s.visibleWindowCount, s.totalWindowCount,
-                                            tipBody, pickRowTipCfg(s, enabled), enabled);
+                                            tipBody, pickRowTipCfg(s, useLightCard), useLightCard);
                                     }
                                 }
 
@@ -2920,7 +2923,7 @@ protected:
                                     const bool canOpen      = (!canClose && !canSwitchOff && (hasWindow || s.openActionMacroIndex >= 0));
                                     const bool canRunCmd    = (!canClose && !canOpen && !canSwitchOff && cmdCount == 1);
 
-                                    if (allowCheckbox && !enabled) {
+                                    if (allowCheckbox && !enabled && !s.runningOnce) {
                                         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 2.0f));
                                         const float togH = std::floor(ImGui::GetFontSize() * 0.78f + 0.5f);
                                         const float togW = std::floor(togH * 1.90f + 0.5f);
