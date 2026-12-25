@@ -136,7 +136,8 @@ struct LoadedScriptSummary {
     int visibleWindowCount = 0;
     int totalWindowCount = 0;
     bool persistentDisabled = false; // True when script is marked disabled in settings (fwl_prefs.ini)
-    bool runningOnce = false;        // True when loaded via Run Once (will return to Skipped / Disabled on next reload)
+    bool skipNextReloadOnce = false; // True when script is latched Skip Once for the next Reload Scripts only
+    bool runningOnce = false;        // True when loaded via Run Once (returns to Disabled on next Reload Scripts)
 };
 
 struct SkippedScriptSummary {
@@ -147,6 +148,7 @@ struct SkippedScriptSummary {
     bool isSubfolder = false;
     bool hadOpenAction = false;
     bool isPersistent = false;
+    bool skippedOnce = false;        // True when skipped for this load only (auto-loads on next Reload Scripts)
 };
 
 enum class ScriptOpenResult {
@@ -164,6 +166,8 @@ bool ExecuteRegisteredCommandOnce(const std::string& commandName);
 void LoadPersistentDisabledScriptsFromPref(const std::string& rawPref);
 void LoadBundledStubsSeededFromPref(const std::string& rawPref);
 bool SetSkippedScriptPersistent(const std::string& key, bool persistent);
+bool SetScriptAutoLoadDisabled(const std::string& key, bool disabled);
+bool SetScriptSkipNextReloadOnce(const std::string& key, bool skipOnce);
 void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,
                                bool openIfLazy = false,
