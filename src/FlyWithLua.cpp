@@ -612,6 +612,7 @@ static std::string s_CurrentlyLoadingScriptKey;
 static std::string s_CurrentlyExecutingMacroScriptKey;
 static std::unordered_map<std::string, SkippedScriptSummary> s_SessionSkippedScripts;
 static std::unordered_map<std::string, SkippedScriptSummary> s_RunOnceRestoreSkipped;
+static std::unordered_set<std::string> s_SkipNextReloadOnceKeys;
 static std::unordered_set<std::string> s_ActiveLoadingScriptKeys;
 static std::unordered_map<std::string, std::string> s_StubAliasToOwnerKey;
 static std::unordered_map<std::string, std::string> s_PersistentDisabledDisplayNames; // lowercase key -> original relative displayName
@@ -938,7 +939,8 @@ std::vector<LoadedScriptSummary> GetLoadedScriptSummaries()
         s.openActionMacroIndex = FindOpenActionMacroForScript(key, s.openActionIsSwitch, s.openActionChecked);
         flwnd::CountScriptWindows(key, s.visibleWindowCount, s.totalWindowCount);
         s.persistentDisabled = IsDisplayNamePersistentDisabled(rec.displayName);
-        s.runningOnce = (s_RunOnceRestoreSkipped.find(key) != s_RunOnceRestoreSkipped.end()) || s.persistentDisabled;
+        s.skipNextReloadOnce = (s_SkipNextReloadOnceKeys.find(key) != s_SkipNextReloadOnceKeys.end());
+        s.runningOnce = (s_RunOnceRestoreSkipped.find(key) != s_RunOnceRestoreSkipped.end());
         out.push_back(std::move(s));
     }
 
@@ -8691,6 +8693,83 @@ bool SetSkippedScriptPersistent(const std::string& key, bool persistent)
     return true;
 }
 
+bool SetScriptAutoLoadDisabled(const std::string& key, bool disabled)
+{
+    if (key.empty()) return false;
+    std::string displayName;
+    auto lit = s_LoadedScripts.find(key);
+    auto sit = s_SessionSkippedScripts.find(key);
+    if (lit != s_LoadedScripts.end()) {
+        displayName = lit->second.displayName;
+    } else if (sit != s_SessionSkippedScripts.end()) {
+        displayName = sit->second.displayName;
+    } else {
+        return false;
+    }
+    const std::string cleanName = NormalizePersistentScriptDisplayKey(displayName);
+    if (cleanName.empty()) return false;
+    const std::string norm = LowerAsciiCopy(cleanName);
+
+    s_SkipNextReloadOnceKeys.erase(key);
+    bool prefsChanged = false;
+    if (disabled) {
+        if (s_PersistentDisabledDisplayNames.find(norm) == s_PersistentDisabledDisplayNames.end()) {
+            s_PersistentDisabledDisplayNames[norm] = cleanName;
+            prefsChanged = true;
+        }
+        if (sit != s_SessionSkippedScripts.end()) {
+            sit->second.isPersistent = true;
+            sit->second.skippedOnce = false;
+        }
+    } else {
+        if (s_PersistentDisabledDisplayNames.erase(norm) > 0) {
+            prefsChanged = true;
+        }
+        if (sit != s_SessionSkippedScripts.end()) {
+            sit->second.isPersistent = false;
+        }
+        auto roIt = s_RunOnceRestoreSkipped.find(key);
+        if (roIt != s_RunOnceRestoreSkipped.end()) {
+            if (lit != s_LoadedScripts.end()) {
+                lit->second.origin = roIt->second.origin;
+            }
+            s_RunOnceRestoreSkipped.erase(roIt);
+        }
+    }
+    if (prefsChanged) {
+        SavePersistentDisabledScriptsToPref();
+    }
+    return true;
+}
+
+bool SetScriptSkipNextReloadOnce(const std::string& key, bool skipOnce)
+{
+    if (key.empty()) return false;
+    auto lit = s_LoadedScripts.find(key);
+    if (lit == s_LoadedScripts.end()) return false;
+    const std::string cleanName = NormalizePersistentScriptDisplayKey(lit->second.displayName);
+    if (cleanName.empty()) return false;
+    const std::string norm = LowerAsciiCopy(cleanName);
+
+    bool prefsChanged = false;
+    if (skipOnce) {
+        if (s_PersistentDisabledDisplayNames.erase(norm) > 0) {
+            prefsChanged = true;
+        }
+        s_SkipNextReloadOnceKeys.insert(key);
+    } else {
+        s_SkipNextReloadOnceKeys.erase(key);
+        if (s_PersistentDisabledDisplayNames.find(norm) == s_PersistentDisabledDisplayNames.end()) {
+            s_PersistentDisabledDisplayNames[norm] = cleanName;
+            prefsChanged = true;
+        }
+    }
+    if (prefsChanged) {
+        SavePersistentDisabledScriptsToPref();
+    }
+    return true;
+}
+
 void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
                                const std::vector<std::string>& keysToEnable,
                                bool openIfLazy,
@@ -8793,7 +8872,7 @@ void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
             msg += " (and re-enabling " + std::to_string(reenabledCount) + ")";
         }
         msg += (persistedSkipCount > 0)
-                   ? " (persisted in settings where Keep Off is ON) -- reloading Lua scripts (script files are untouched)."
+                   ? " in settings -- reloading Lua scripts (script files are untouched)."
                    : " for this session -- reloading Lua scripts (script files are untouched).";
         devcon::AppendConsoleMessage(msg, devcon::ConsolePrintLevel::ConsoleIO, /*styled=*/true);
         EnqueueFollowupCommand(MyReloadScriptsCommand);
@@ -8807,6 +8886,7 @@ void ApplyScriptSessionChanges(const std::vector<std::string>& keysToSkip,
     toLoad.reserve(keysToEnable.size());
     for (const auto& key : keysToEnable)
     {
+        s_SkipNextReloadOnceKeys.erase(key);
         auto it = s_SessionSkippedScripts.find(key);
         if (it != s_SessionSkippedScripts.end())
         {
@@ -10515,8 +10595,8 @@ bool WriteManagedLauncherStubFile(const std::filesystem::path& stubPath, const M
         << "--   * Just delete this stub -- FlyWithLua will remember and never put it back,\n"
         << "--     and you can still launch it anytime via:\n"
         << "--     Developer Console -> Run File... -> Scripts (disabled)/" << spec.disabledRelPath << "\n"
-        << "--   * Or uncheck it in Developer Console -> Scripts (with \"Keep Off\" toggled on)\n"
-        << "--     to keep it off across restarts without touching files on disk.\n"
+        << "--   * Or uncheck it in Developer Console -> Scripts to disable it\n"
+        << "--     across restarts without touching files on disk.\n"
         << "-- ============================================================================\n"
         << "\n"
         << "local ok, err = run_script(SCRIPTS_DISABLED_DIRECTORY .. \"" << spec.disabledRelPath << "\")\n"
@@ -10729,14 +10809,34 @@ bool ReadAllScriptFiles()
     logMsg(logToDevCon, "FlyWithLua Info: Searching for Lua script files");
     std::vector<std::string> scriptsToLoad = DiscoverScriptsToLoad(scriptDir);
 
-    // Restore any Run Once scripts back into Skipped / Disabled before scanning Scripts/
-    // so Run Once truly means "run for that single cycle, stay skipped on the next reload".
+    // Clear any one-reload Skip Once entries from the previous reload so they auto-load
+    // normally on this reload, and consume any new Skip Once latches queued for THIS reload.
+    for (auto it = s_SessionSkippedScripts.begin(); it != s_SessionSkippedScripts.end(); )
+    {
+        if (it->second.skippedOnce || !IsDisplayNamePersistentDisabled(it->second.displayName))
+        {
+            it = s_SessionSkippedScripts.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    const std::unordered_set<std::string> skipOnceThisReload = s_SkipNextReloadOnceKeys;
+    s_SkipNextReloadOnceKeys.clear();
+
+    // Restore any Run Once scripts back into Disabled before scanning Scripts/
+    // so Run Once truly means "run until the next Reload Scripts, stay Disabled".
     if (!s_RunOnceRestoreSkipped.empty())
     {
         for (auto& kv : s_RunOnceRestoreSkipped)
         {
-            kv.second.isPersistent = IsDisplayNamePersistentDisabled(kv.second.displayName);
-            s_SessionSkippedScripts[kv.first] = kv.second;
+            if (IsDisplayNamePersistentDisabled(kv.second.displayName))
+            {
+                kv.second.isPersistent = true;
+                kv.second.skippedOnce = false;
+                s_SessionSkippedScripts[kv.first] = kv.second;
+            }
         }
         s_RunOnceRestoreSkipped.clear();
     }
@@ -10851,13 +10951,7 @@ bool ReadAllScriptFiles()
         auto ScrPathAndName = oss_ScrPathAndName.str();
 
         const std::string scrCanonKey = NormalizeLoadedScriptKey(ScrPathAndName);
-        if (s_SessionSkippedScripts.find(scrCanonKey) != s_SessionSkippedScripts.end())
-        {
-            logMsg(logToDevCon, ("FlyWithLua Info: Skipping disabled script file " + ScrPathAndName));
-            continue;
-        }
-        if (IsDisplayNamePersistentDisabled(FileToLoad))
-        {
+        auto buildNotRunningEntry = [&](bool isPers, bool isSkipOnce) {
             SkippedScriptSummary entry;
             entry.key = scrCanonKey;
             entry.fullPath = ScrPathAndName;
@@ -10879,11 +10973,24 @@ bool ReadAllScriptFiles()
             entry.origin = stubIsSubfolderAddon ? ScriptOrigin::SubfolderAddon : ScriptOrigin::UserScript;
             entry.isSubfolder = isSubfolder;
             entry.hadOpenAction = false;
-            entry.isPersistent = true;
-            s_SessionSkippedScripts[scrCanonKey] = entry;
-            logMsg(logToDevCon, ("FlyWithLua Info: Skipping persistently disabled script file (fwl_prefs.ini) " + ScrPathAndName));
+            entry.isPersistent = isPers;
+            entry.skippedOnce = isSkipOnce;
+            return entry;
+        };
+
+        if (IsDisplayNamePersistentDisabled(FileToLoad))
+        {
+            s_SessionSkippedScripts[scrCanonKey] = buildNotRunningEntry(/*isPers=*/true, /*isSkipOnce=*/false);
+            logMsg(logToDevCon, ("FlyWithLua Info: Skipping disabled script file (fwl_prefs.ini) " + ScrPathAndName));
             continue;
         }
+        if (skipOnceThisReload.find(scrCanonKey) != skipOnceThisReload.end())
+        {
+            s_SessionSkippedScripts[scrCanonKey] = buildNotRunningEntry(/*isPers=*/false, /*isSkipOnce=*/true);
+            logMsg(logToDevCon, ("FlyWithLua Info: Skipping script for this reload only (Skip Once) " + ScrPathAndName));
+            continue;
+        }
+        s_SessionSkippedScripts.erase(scrCanonKey);
 
         logMsg(logToDevCon, ("FlyWithLua Info: Start loading script file " + ScrPathAndName));
         // XPLMCheckMenuItemState(FlyWithLuaMenuId, DevModeCheckedPosition, &DevMode);
@@ -11249,6 +11356,7 @@ PLUGIN_API void XPluginDisable(void)
     gFollowupCommand = nullptr;
     gPendingAirportLoadedReload = false;
     s_SessionSkippedScripts.clear();
+    s_SkipNextReloadOnceKeys.clear();
     lua_close(FWLLua);
     FWLLua = nullptr;
 
